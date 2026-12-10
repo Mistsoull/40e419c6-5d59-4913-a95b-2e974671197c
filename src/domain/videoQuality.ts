@@ -1,0 +1,321 @@
+export type VideoQualityId = 'max' | 'fhd30' | 'fhd60' | 'hd30';
+
+export interface VideoQualityProfile {
+  id: VideoQualityId;
+  label: string;
+  shortLabel: string;
+  description: string;
+  idealWidth: number;
+  idealHeight: number;
+  maxWidth: number;
+  maxHeight: number;
+  idealFps: number;
+  maxFps: number;
+  /** Target maximum video bitrate in bits per second */
+  maxBitrateBps: number;
+  /** Start/min bitrate hints for SDP in kbps */
+  startBitrateKbps: number;
+  minBitrateKbps: number;
+  maxBitrateKbps: number;
+  degradationPreference: RTCDegradationPreference;
+  contentHint: 'detail' | 'motion';
+}
+
+export const VIDEO_QUALITY_PROFILES: Record<VideoQualityId, VideoQualityProfile> = {
+  max: {
+    id: 'max',
+    label: 'Maksimum (4K / En Yüksek)',
+    shortLabel: 'MAX',
+    description: 'Cihaz kamerasının sunduğu en yüksek çözünürlük, 15 Mbps tavan',
+    idealWidth: 3840,
+    idealHeight: 2160,
+    maxWidth: 3840,
+    maxHeight: 2160,
+    idealFps: 30,
+    maxFps: 60,
+    maxBitrateBps: 15_000_000,
+    startBitrateKbps: 5_000,
+    minBitrateKbps: 1_500,
+    maxBitrateKbps: 15_000,
+    degradationPreference: 'maintain-resolution',
+    contentHint: 'detail',
+  },
+  fhd30: {
+    id: 'fhd30',
+    label: 'Full HD Net (1080p • 30 fps)',
+    shortLabel: '1080p',
+    description: 'En dengeli cam gibi netlik, düşük ısınma, 8 Mbps tavan',
+    idealWidth: 1920,
+    idealHeight: 1080,
+    maxWidth: 1920,
+    maxHeight: 1080,
+    idealFps: 30,
+    maxFps: 30,
+    maxBitrateBps: 8_000_000,
+    startBitrateKbps: 3_500,
+    minBitrateKbps: 1_200,
+    maxBitrateKbps: 8_000,
+    degradationPreference: 'maintain-resolution',
+    contentHint: 'detail',
+  },
+  fhd60: {
+    id: 'fhd60',
+    label: 'Full HD Akıcı (1080p • 60 fps)',
+    shortLabel: '1080p60',
+    description: 'Ultra akıcı hareket, 12 Mbps tavan',
+    idealWidth: 1920,
+    idealHeight: 1080,
+    maxWidth: 1920,
+    maxHeight: 1080,
+    idealFps: 60,
+    maxFps: 60,
+    maxBitrateBps: 12_000_000,
+    startBitrateKbps: 4_500,
+    minBitrateKbps: 1_500,
+    maxBitrateKbps: 12_000,
+    degradationPreference: 'balanced',
+    contentHint: 'motion',
+  },
+  hd30: {
+    id: 'hd30',
+    label: 'Dengeli HD (720p • 30 fps)',
+    shortLabel: '720p',
+    description: 'Zayıf mobil internet bağlantıları için kararlı HD',
+    idealWidth: 1280,
+    idealHeight: 720,
+    maxWidth: 1280,
+    maxHeight: 720,
+    idealFps: 30,
+    maxFps: 30,
+    maxBitrateBps: 3_500_000,
+    startBitrateKbps: 1_500,
+    minBitrateKbps: 600,
+    maxBitrateKbps: 3_500,
+    degradationPreference: 'balanced',
+    contentHint: 'motion',
+  },
+};
+
+export const QUALITY_PROFILE_ORDER: VideoQualityId[] = ['max', 'fhd30', 'fhd60', 'hd30'];
+
+export function buildVideoConstraints(
+  profileId: VideoQualityId,
+  deviceId?: string,
+): MediaTrackConstraints {
+  const p = VIDEO_QUALITY_PROFILES[profileId];
+  const constraints: MediaTrackConstraints = {
+    width: { ideal: p.idealWidth, max: p.maxWidth },
+    height: { ideal: p.idealHeight, max: p.maxHeight },
+    frameRate: { ideal: p.idealFps, max: p.maxFps },
+  };
+  if (deviceId) {
+    constraints.deviceId = { exact: deviceId };
+  } else {
+    constraints.facingMode = { ideal: 'user' };
+  }
+  return constraints;
+}
+
+export function buildAudioConstraints(
+  deviceId?: string,
+  highFidelityRawAudio = false,
+): MediaTrackConstraints {
+  const constraints: MediaTrackConstraints = {
+    echoCancellation: !highFidelityRawAudio,
+    noiseSuppression: !highFidelityRawAudio,
+    autoGainControl: !highFidelityRawAudio,
+    sampleRate: { ideal: 48000 },
+    channelCount: { ideal: 1 },
+  };
+  if (deviceId) {
+    constraints.deviceId = { exact: deviceId };
+  }
+  return constraints;
+}
+
+export interface SimpleCodecCapability {
+  mimeType: string;
+  sdpFmtpLine?: string;
+  clockRate?: number;
+  channels?: number;
+}
+
+/**
+ * Ranks video codecs to favor hardware-accelerated crisp encoding on both iOS/Android & Desktop:
+ * 1. H.264 High / Constrained High / Baseline (hardware on iPhone & Galaxy, crisp & cool)
+ * 2. AV1 (best compression efficiency when supported)
+ * 3. VP9 Profile 0/2
+ * 4. VP8
+ * Preserves RTX / RED / ULPFEC packet-loss recovery codecs right after video codecs.
+ */
+export function prioritizeVideoCodecs<T extends SimpleCodecCapability>(codecs: T[]): T[] {
+  const score = (codec: T): number => {
+    const mime = codec.mimeType.toLowerCase();
+    const fmtp = (codec.sdpFmtpLine || '').toLowerCase();
+    if (mime === 'video/h264') {
+      if (fmtp.includes('profile-level-id=640c') || fmtp.includes('profile-level-id=6400')) {
+        return 100; // H.264 High Profile
+      }
+      if (fmtp.includes('profile-level-id=42e0')) {
+        return 95; // H.264 Constrained Baseline (universal hardware)
+      }
+      return 90;
+    }
+    if (mime === 'video/av1') return 85;
+    if (mime === 'video/vp9') return 80;
+    if (mime === 'video/vp8') return 60;
+    if (mime === 'video/rtx' || mime === 'video/red' || mime === 'video/ulpfec') return 50;
+    return 10;
+  };
+
+  return [...codecs].sort((a, b) => score(b) - score(a));
+}
+
+/**
+ * Enhances an SDP string to lift conservative browser start/max bitrate caps
+ * and raise Opus audio quality (96 kbps, FEC, DTX off for crisp voice).
+ */
+export function tuneSdpForHighQuality(sdp: string, profileId: VideoQualityId): string {
+  const p = VIDEO_QUALITY_PROFILES[profileId];
+  const lines = sdp.split('\r\n');
+  const result: string[] = [];
+
+  let inVideoSection = false;
+  let inAudioSection = false;
+  let videoBAsInserted = false;
+  const videoPayloadTypes = new Set<string>();
+  let opusPayloadType: string | null = null;
+
+  // First pass: discover payload types
+  for (const line of lines) {
+    if (line.startsWith('m=video')) {
+      inVideoSection = true;
+      inAudioSection = false;
+    } else if (line.startsWith('m=audio')) {
+      inVideoSection = false;
+      inAudioSection = true;
+    } else if (line.startsWith('m=')) {
+      inVideoSection = false;
+      inAudioSection = false;
+    }
+
+    if (inVideoSection && line.startsWith('a=rtpmap:')) {
+      const match = /^a=rtpmap:(\d+)\s+(H264|VP9|AV1|VP8)\//i.exec(line);
+      if (match) videoPayloadTypes.add(match[1]);
+    }
+    if (inAudioSection && line.startsWith('a=rtpmap:')) {
+      const match = /^a=rtpmap:(\d+)\s+opus\//i.exec(line);
+      if (match) opusPayloadType = match[1];
+    }
+  }
+
+  // Second pass: rewrite bitrate hints cleanly
+  inVideoSection = false;
+  inAudioSection = false;
+  const seenVideoFmtp = new Set<string>();
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+
+    if (line.startsWith('m=video')) {
+      inVideoSection = true;
+      inAudioSection = false;
+      videoBAsInserted = false;
+      result.push(line);
+      continue;
+    }
+    if (line.startsWith('m=audio')) {
+      inVideoSection = false;
+      inAudioSection = true;
+      result.push(line);
+      continue;
+    }
+    if (line.startsWith('m=')) {
+      inVideoSection = false;
+      inAudioSection = false;
+      result.push(line);
+      continue;
+    }
+
+    if (inVideoSection) {
+      // Replace existing b=AS / b=TIAS in video section
+      if (line.startsWith('b=AS:') || line.startsWith('b=TIAS:')) {
+        continue;
+      }
+      result.push(line);
+      if (line.startsWith('c=IN') && !videoBAsInserted) {
+        result.push(`b=AS:${p.maxBitrateKbps}`);
+        result.push(`b=TIAS:${p.maxBitrateBps}`);
+        videoBAsInserted = true;
+      }
+
+      if (line.startsWith('a=fmtp:')) {
+        const match = /^a=fmtp:(\d+)\s+(.*)$/.exec(line);
+        if (match && videoPayloadTypes.has(match[1])) {
+          const pt = match[1];
+          seenVideoFmtp.add(pt);
+          const cleaned = match[2]
+            .replace(/;?x-google-(min|max|start)-bitrate=\d+/g, '')
+            .replace(/^;+|;+$/g, '');
+          const extra = `x-google-min-bitrate=${p.minBitrateKbps};x-google-start-bitrate=${p.startBitrateKbps};x-google-max-bitrate=${p.maxBitrateKbps}`;
+          result[result.length - 1] = `a=fmtp:${pt} ${cleaned ? `${cleaned};${extra}` : extra}`;
+        }
+      }
+      continue;
+    }
+
+    if (inAudioSection && opusPayloadType && line.startsWith(`a=fmtp:${opusPayloadType} `)) {
+      const cleaned = line
+        .replace(/;?maxaveragebitrate=\d+/g, '')
+        .replace(/;?useinbandfec=\d+/g, '');
+      result.push(`${cleaned};maxaveragebitrate=96000;useinbandfec=1`);
+      continue;
+    }
+
+    result.push(line);
+  }
+
+  return result.join('\r\n');
+}
+
+/**
+ * Applies high-bitrate and maintain-resolution parameters directly to the active video RTCRtpSender.
+ */
+export async function applySenderQualityParameters(
+  sender: RTCRtpSender,
+  profileId: VideoQualityId,
+): Promise<void> {
+  const p = VIDEO_QUALITY_PROFILES[profileId];
+  try {
+    const params = sender.getParameters();
+    if (!params.encodings || params.encodings.length === 0) {
+      params.encodings = [{}];
+    }
+    params.encodings = params.encodings.map((enc) => ({
+      ...enc,
+      maxBitrate: p.maxBitrateBps,
+      maxFramerate: p.maxFps,
+      scaleResolutionDownBy: 1.0,
+      priority: 'high',
+      networkPriority: 'high',
+    }));
+    params.degradationPreference = p.degradationPreference;
+    await sender.setParameters(params);
+  } catch {
+    // Some browsers reject unknown optional fields (like networkPriority); retry minimal set
+    try {
+      const params = sender.getParameters();
+      if (!params.encodings || params.encodings.length === 0) {
+        params.encodings = [{}];
+      }
+      params.encodings[0] = {
+        ...params.encodings[0],
+        maxBitrate: p.maxBitrateBps,
+        scaleResolutionDownBy: 1.0,
+      };
+      await sender.setParameters(params);
+    } catch {
+      // Ignore if browser locks sender parameters before negotiation completes
+    }
+  }
+}
