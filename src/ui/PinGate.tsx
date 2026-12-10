@@ -259,6 +259,10 @@ export function PinGate({
             {t.enterCall}
           </button>
         </form>
+
+        <p className="mt-4 text-center text-[11px] font-mono text-zinc-400 dark:text-zinc-500">
+          {typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v1.5.0'}
+        </p>
       </div>
     </div>
   );
