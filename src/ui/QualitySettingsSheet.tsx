@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { QUALITY_PROFILE_ORDER, type VideoQualityId } from '../domain/videoQuality';
-import type { AudioDeviceOption } from '../domain/mediaDevices';
+import { isAndroidBrowser, type AudioDeviceOption } from '../domain/mediaDevices';
 import type { Language, ThemeMode, Translations } from '../i18n/translations';
 import type { NotificationStatus } from '../services/notifications';
 
@@ -335,6 +335,10 @@ export function QualitySettingsSheet({
             {!canSelectAudioOutput ? (
               <p className="rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/70 dark:bg-white/5 px-3.5 py-2.5 text-xs text-zinc-500 dark:text-zinc-400">
                 {t.iosSpeakerHint}
+              </p>
+            ) : audioOutputDevices.length <= 1 && isAndroidBrowser() ? (
+              <p className="rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/70 dark:bg-white/5 px-3.5 py-2.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+                {t.androidSpeakerHint}
               </p>
             ) : audioOutputDevices.length === 0 ? (
               <div className="rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/70 dark:bg-white/5 px-3.5 py-2.5 text-xs text-zinc-500 dark:text-zinc-400">

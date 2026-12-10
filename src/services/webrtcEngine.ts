@@ -610,10 +610,53 @@ export class WebRtcCallEngine {
 
   async switchMicrophone(deviceId: string, rawAudio = this.highFidelityRawAudio): Promise<void> {
     this.highFidelityRawAudio = rawAudio;
-    const newAudioStream = await navigator.mediaDevices.getUserMedia({
-      video: false,
-      audio: buildAudioConstraints(deviceId, rawAudio),
-    });
+    const previousAudioId = this.activeAudioDeviceId;
+    const oldAudioTracks = this.localStream ? this.localStream.getAudioTracks() : [];
+    const videoTracks = this.localStream ? this.localStream.getVideoTracks() : [];
+
+    // Stop old audio track first so Android AudioManager releases Bluetooth SCO / Speakerphone lock
+    for (const old of oldAudioTracks) {
+      old.stop();
+    }
+
+    const acquireMic = async (targetId: string): Promise<MediaStream> => {
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          video: false,
+          audio: buildAudioConstraints(targetId, rawAudio),
+        });
+      } catch {
+        return await navigator.mediaDevices.getUserMedia({
+          video: false,
+          audio: { deviceId: { ideal: targetId } },
+        });
+      }
+    };
+
+    let newAudioStream: MediaStream;
+    try {
+      newAudioStream = await acquireMic(deviceId);
+    } catch (primaryErr) {
+      if (previousAudioId && previousAudioId !== deviceId) {
+        try {
+          const recovered = await acquireMic(previousAudioId);
+          const recTrack = recovered.getAudioTracks()[0];
+          if (recTrack) {
+            recTrack.enabled = !this.micMuted;
+            if (this.pc) {
+              const audioSender = this.pc.getSenders().find((s) => s.track?.kind === 'audio');
+              if (audioSender) await audioSender.replaceTrack(recTrack);
+            }
+            const restored = new MediaStream([recTrack, ...videoTracks]);
+            this.localStream = restored;
+            this.listeners.onLocalStream(restored);
+          }
+        } catch {
+          // ignore recovery error
+        }
+      }
+      throw primaryErr;
+    }
 
     const newTrack = newAudioStream.getAudioTracks()[0];
     if (!newTrack) return;
@@ -622,19 +665,16 @@ export class WebRtcCallEngine {
     newTrack.enabled = !this.micMuted;
 
     if (this.pc) {
-      const audioSender = this.pc.getSenders().find((s) => s.track?.kind === 'audio');
+      const audioSender =
+        this.pc.getSenders().find((s) => s.track?.kind === 'audio') ||
+        this.pc.getTransceivers().find((t) => t.receiver.track?.kind === 'audio')?.sender;
       if (audioSender) {
         await audioSender.replaceTrack(newTrack);
         await applyAudioSenderQualityParameters(audioSender);
       }
     }
 
-    const oldAudio = this.localStream ? this.localStream.getAudioTracks() : [];
-    const videoTracks = this.localStream ? this.localStream.getVideoTracks() : [];
     const updatedStream = new MediaStream([newTrack, ...videoTracks]);
-    for (const old of oldAudio) {
-      old.stop();
-    }
     this.localStream = updatedStream;
     this.listeners.onLocalStream(updatedStream);
   }

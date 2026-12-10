@@ -146,6 +146,11 @@ export function supportsAudioOutputSelection(): boolean {
   return typeof (HTMLMediaElement.prototype as HTMLMediaElement & { setSinkId?: unknown }).setSinkId === 'function';
 }
 
+export function isAndroidBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /android/i.test(navigator.userAgent || '');
+}
+
 export function shouldMirrorCamera(device: VideoDeviceOption | undefined): boolean {
   if (!device) return true;
   return device.group === 'front';

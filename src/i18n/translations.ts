@@ -75,6 +75,7 @@ export interface Translations {
   defaultSpeaker: string;
   pickSystemSpeaker: string;
   iosSpeakerHint: string;
+  androidSpeakerHint: string;
   rawAudioOn: string;
   echoCancelOn: string;
   appearanceSection: string;
@@ -175,6 +176,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     defaultSpeaker: 'Varsayılan Hoparlör',
     pickSystemSpeaker: 'Ses çıkışı seç',
     iosSpeakerHint: 'iPhone Safari ses çıkışını iOS Kontrol Merkezi / AirPlay menüsünden yönetir.',
+    androidSpeakerHint:
+      'Android Chrome tarayıcıya yalnızca tek varsayılan çıkış verir. Kulaklık ↔ Telefon Hoparlörü geçişi için yukarıdan Bluetooth / Speakerphone seçebilir veya telefonun üst panelindeki Medya Çıkışı menüsünü kullanabilirsin.',
     rawAudioOn: 'Ham Ses: Açık',
     echoCancelOn: 'Yankı Önleme: Açık',
     appearanceSection: 'Tema, Dil & Bildirim',
@@ -274,6 +277,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     defaultSpeaker: 'Standard-Lautsprecher',
     pickSystemSpeaker: 'Ausgang wählen',
     iosSpeakerHint: 'Auf dem iPhone erfolgt die Audioausgabe über das Kontrollzentrum / AirPlay.',
+    androidSpeakerHint:
+      'Android Chrome stellt dem Browser nur einen Standard-Ausgang bereit. Zum Wechseln zwischen Kopfhörer und Lautsprecher oben Bluetooth / Speakerphone wählen oder im Android-Schnellmenü „Medienausgabe“ nutzen.',
     rawAudioOn: 'Roh-Audio: An',
     echoCancelOn: 'Echounterdrückung: An',
     appearanceSection: 'Design, Sprache & Mitteilungen',
