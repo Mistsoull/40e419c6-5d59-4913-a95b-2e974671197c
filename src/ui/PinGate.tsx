@@ -1,13 +1,26 @@
 import { useState, type FormEvent } from 'react';
-import { Delete, Lock, ShieldCheck, Video } from 'lucide-react';
+import { Delete, Lock, Moon, Sun, Video } from 'lucide-react';
 import { getAppEnv } from '../config/env';
 import { normalizeRoomName, verifyPin } from '../domain/roomAuth';
+import type { Language, ThemeMode, Translations } from '../i18n/translations';
 
 interface PinGateProps {
+  language: Language;
+  onChangeLanguage: (lang: Language) => void;
+  theme: ThemeMode;
+  onChangeTheme: (theme: ThemeMode) => void;
+  t: Translations;
   onAuthenticated: (roomName: string, pin: string) => void;
 }
 
-export function PinGate({ onAuthenticated }: PinGateProps) {
+export function PinGate({
+  language,
+  onChangeLanguage,
+  theme,
+  onChangeTheme,
+  t,
+  onAuthenticated,
+}: PinGateProps) {
   const env = getAppEnv();
   const [roomName, setRoomName] = useState(env.defaultRoom);
   const [pin, setPin] = useState('');
@@ -16,7 +29,7 @@ export function PinGate({ onAuthenticated }: PinGateProps) {
 
   const submit = (candidatePin: string) => {
     if (!verifyPin(candidatePin, env.roomPin)) {
-      setError('Giriş şifresi hatalı.');
+      setError(t.wrongPin);
       setPin('');
       return;
     }
@@ -34,7 +47,6 @@ export function PinGate({ onAuthenticated }: PinGateProps) {
     const next = (pin + digit).slice(0, 8);
     setPin(next);
     if (next.length === env.roomPin.length) {
-      // Short visual feedback then auto-enter if exact length matches
       window.setTimeout(() => {
         if (verifyPin(next, env.roomPin)) {
           onAuthenticated(normalizeRoomName(roomName), next);
@@ -49,30 +61,74 @@ export function PinGate({ onAuthenticated }: PinGateProps) {
   };
 
   return (
-    <div className="fixed inset-0 flex flex-col items-center justify-center bg-zinc-950 px-5 safe-top safe-bottom safe-x overflow-y-auto">
-      <div className="w-full max-w-sm rounded-3xl border border-white/10 bg-zinc-900/70 p-6 shadow-2xl backdrop-blur-2xl">
+    <div className="fixed inset-0 flex flex-col items-center justify-center bg-zinc-100 dark:bg-zinc-950 px-5 safe-top safe-bottom safe-x overflow-y-auto transition-colors duration-200">
+      <div className="w-full max-w-sm rounded-3xl border border-zinc-200 dark:border-white/10 bg-white/90 dark:bg-zinc-900/75 p-6 shadow-xl dark:shadow-2xl backdrop-blur-2xl">
+        {/* Top Controls: Language (TR/DE) + Theme (Light/Dark) */}
+        <div className="mb-4 flex items-center justify-between">
+          <div
+            className="inline-flex rounded-full border border-zinc-200 dark:border-white/10 bg-zinc-100 dark:bg-zinc-950/70 p-0.5 text-xs font-semibold"
+            role="group"
+            aria-label={t.languageLabel}
+          >
+            <button
+              type="button"
+              onClick={() => onChangeLanguage('tr')}
+              className={`rounded-full px-2.5 py-1 transition ${
+                language === 'tr'
+                  ? 'bg-emerald-500 text-zinc-950 shadow-sm'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+              }`}
+            >
+              TR
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeLanguage('de')}
+              className={`rounded-full px-2.5 py-1 transition ${
+                language === 'de'
+                  ? 'bg-emerald-500 text-zinc-950 shadow-sm'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+              }`}
+            >
+              DE
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onChangeTheme(theme === 'dark' ? 'light' : 'dark')}
+            aria-label={theme === 'dark' ? t.themeLight : t.themeDark}
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-200 dark:border-white/10 bg-zinc-100 dark:bg-zinc-950/70 text-zinc-700 dark:text-zinc-300 transition hover:bg-zinc-200 dark:hover:bg-white/10 active:scale-95"
+          >
+            {theme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+          </button>
+        </div>
+
         <div className="flex flex-col items-center text-center">
-          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
+          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 ring-1 ring-emerald-500/30">
             <Video className="h-7 w-7" />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight text-white">Bizim Arama</h1>
-          <p className="mt-1 text-xs text-zinc-400">
-            Maksimum 2 kişi • Doğrudan P2P HD Görüntü
-          </p>
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-white">
+            {t.appTitle}
+          </h1>
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t.subtitle}</p>
         </div>
 
         <form onSubmit={handleFormSubmit} className="mt-6 space-y-4">
-          <div className="flex items-center justify-between text-xs text-zinc-400">
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
             <span className="inline-flex items-center gap-1.5">
-              <Lock className="h-3.5 w-3.5 text-emerald-400" />
-              Oda: <strong className="text-zinc-200">{normalizeRoomName(roomName)}</strong>
+              <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              {t.roomLabel}:{' '}
+              <strong className="text-zinc-800 dark:text-zinc-200">
+                {normalizeRoomName(roomName)}
+              </strong>
             </span>
             <button
               type="button"
               onClick={() => setShowRoomInput((v) => !v)}
-              className="text-emerald-400 hover:text-emerald-300 underline-offset-2 hover:underline"
+              className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 dark:hover:text-emerald-300 underline-offset-2 hover:underline"
             >
-              {showRoomInput ? 'Gizle' : 'Oda değiştir'}
+              {showRoomInput ? t.hideRoom : t.changeRoom}
             </button>
           </div>
 
@@ -81,12 +137,12 @@ export function PinGate({ onAuthenticated }: PinGateProps) {
               type="text"
               value={roomName}
               onChange={(e) => setRoomName(e.target.value)}
-              placeholder="Oda adı (örn. bizim-oda)"
-              className="w-full rounded-xl border border-white/10 bg-zinc-950/80 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500/60"
+              placeholder={t.roomPlaceholder}
+              className="w-full rounded-xl border border-zinc-300 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/80 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 outline-none focus:border-emerald-500/60"
             />
           )}
 
-          {/* PIN Dots / Input */}
+          {/* PIN Input */}
           <div>
             <input
               type="password"
@@ -97,11 +153,11 @@ export function PinGate({ onAuthenticated }: PinGateProps) {
                 setError(null);
                 setPin(e.target.value);
               }}
-              placeholder="Giriş şifresi (PIN)"
-              className="w-full rounded-2xl border border-white/10 bg-zinc-950/90 px-4 py-3 text-center text-lg tracking-[0.4em] text-white placeholder:tracking-normal placeholder:text-sm placeholder-zinc-500 outline-none focus:border-emerald-500/70"
+              placeholder={t.pinPlaceholder}
+              className="w-full rounded-2xl border border-zinc-300 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/90 px-4 py-3 text-center text-lg tracking-[0.4em] text-zinc-900 dark:text-white placeholder:tracking-normal placeholder:text-sm placeholder-zinc-400 dark:placeholder-zinc-500 outline-none focus:border-emerald-500/70"
             />
             {error && (
-              <p className="mt-2 text-center text-xs font-medium text-rose-400" role="alert">
+              <p className="mt-2 text-center text-xs font-medium text-rose-500 dark:text-rose-400" role="alert">
                 {error}
               </p>
             )}
@@ -114,7 +170,7 @@ export function PinGate({ onAuthenticated }: PinGateProps) {
                 key={d}
                 type="button"
                 onClick={() => appendDigit(d)}
-                className="h-12 rounded-2xl border border-white/8 bg-white/5 text-lg font-medium text-white transition active:scale-95 active:bg-white/15 hover:bg-white/10"
+                className="h-12 rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/80 dark:bg-white/5 text-lg font-medium text-zinc-900 dark:text-white transition active:scale-95 active:bg-zinc-200 dark:active:bg-white/15 hover:bg-zinc-200/70 dark:hover:bg-white/10"
               >
                 {d}
               </button>
@@ -122,22 +178,22 @@ export function PinGate({ onAuthenticated }: PinGateProps) {
             <button
               type="button"
               onClick={() => setPin('')}
-              className="h-12 rounded-2xl border border-white/8 bg-white/5 text-xs font-medium text-zinc-400 transition active:scale-95 hover:bg-white/10"
+              className="h-12 rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/80 dark:bg-white/5 text-xs font-medium text-zinc-500 dark:text-zinc-400 transition active:scale-95 hover:bg-zinc-200/70 dark:hover:bg-white/10"
             >
-              Temizle
+              {t.clear}
             </button>
             <button
               type="button"
               onClick={() => appendDigit('0')}
-              className="h-12 rounded-2xl border border-white/8 bg-white/5 text-lg font-medium text-white transition active:scale-95 active:bg-white/15 hover:bg-white/10"
+              className="h-12 rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/80 dark:bg-white/5 text-lg font-medium text-zinc-900 dark:text-white transition active:scale-95 active:bg-zinc-200 dark:active:bg-white/15 hover:bg-zinc-200/70 dark:hover:bg-white/10"
             >
               0
             </button>
             <button
               type="button"
               onClick={removeDigit}
-              aria-label="Sil"
-              className="flex h-12 items-center justify-center rounded-2xl border border-white/8 bg-white/5 text-zinc-300 transition active:scale-95 hover:bg-white/10"
+              aria-label={t.deleteDigit}
+              className="flex h-12 items-center justify-center rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/80 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 transition active:scale-95 hover:bg-zinc-200/70 dark:hover:bg-white/10"
             >
               <Delete className="h-5 w-5" />
             </button>
@@ -148,18 +204,9 @@ export function PinGate({ onAuthenticated }: PinGateProps) {
             disabled={!pin.trim()}
             className="w-full rounded-2xl bg-emerald-500 py-3.5 text-sm font-semibold text-zinc-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 active:scale-[0.98] disabled:opacity-40"
           >
-            Görüntülü Görüşmeye Gir
+            {t.enterCall}
           </button>
         </form>
-
-        <div className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-zinc-500">
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-500/80" />
-          <span>
-            {env.hasSupabase
-              ? 'Supabase Realtime hazır'
-              : 'Yerel sekme test modu (Supabase .env eklenince canlı)'}
-          </span>
-        </div>
       </div>
     </div>
   );

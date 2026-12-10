@@ -13,7 +13,8 @@ import {
 import { appendChatMessage, type ChatMessage } from '../domain/chat';
 import { deriveRoomChannelKey, generateClientId } from '../domain/roomAuth';
 import { shouldMirrorCamera } from '../domain/mediaDevices';
-import { VIDEO_QUALITY_PROFILES, type VideoQualityId } from '../domain/videoQuality';
+import type { VideoQualityId } from '../domain/videoQuality';
+import type { Language, ThemeMode, Translations } from '../i18n/translations';
 import {
   WebRtcCallEngine,
   type CallConnectionState,
@@ -28,21 +29,35 @@ import { QualitySettingsSheet } from './QualitySettingsSheet';
 interface CallScreenProps {
   roomName: string;
   pin: string;
+  language: Language;
+  onChangeLanguage: (lang: Language) => void;
+  theme: ThemeMode;
+  onChangeTheme: (theme: ThemeMode) => void;
+  t: Translations;
   onExit: () => void;
 }
 
 type PipCorner = 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left';
 
 const CORNER_CLASSES: Record<PipCorner, string> = {
-  'top-right': 'top-14 right-3',
-  'top-left': 'top-14 left-3',
+  'top-right': 'top-4 right-3',
+  'top-left': 'top-4 left-3',
   'bottom-right': 'bottom-20 right-3',
   'bottom-left': 'bottom-20 left-3',
 };
 
 const CORNER_CYCLE: PipCorner[] = ['top-right', 'bottom-right', 'bottom-left', 'top-left'];
 
-export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
+export function CallScreen({
+  roomName,
+  pin,
+  language,
+  onChangeLanguage,
+  theme,
+  onChangeTheme,
+  t,
+  onExit,
+}: CallScreenProps) {
   const engineRef = useRef<WebRtcCallEngine | null>(null);
   const mainVideoRef = useRef<HTMLVideoElement | null>(null);
   const pipVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -52,11 +67,10 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [callState, setCallState] = useState<CallConnectionState>('joining');
-  const [statusMessage, setStatusMessage] = useState<string>('Kamera hazırlanıyor...');
-  const [signalingMode, setSignalingMode] = useState<'supabase' | 'local'>('supabase');
+  const [customError, setCustomError] = useState<string | null>(null);
   const [stats, setStats] = useState<CallStatsSnapshot | null>(null);
 
-  // Tap-to-toggle HUD visibility (tap video to show / hide icons)
+  // Tap-to-toggle HUD visibility
   const [controlsVisible, setControlsVisible] = useState(true);
   const [cameraSheetOpen, setCameraSheetOpen] = useState(false);
   const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
@@ -111,12 +125,14 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
       onStateChange: (state, msg) => {
         if (!cancelled) {
           setCallState(state);
-          if (msg) setStatusMessage(msg);
+          if (state === 'error' && msg) {
+            setCustomError(msg);
+          } else {
+            setCustomError(null);
+          }
         }
       },
-      onSignalingMode: (mode) => {
-        if (!cancelled) setSignalingMode(mode);
-      },
+      onSignalingMode: () => {},
       onStats: (snap) => {
         if (!cancelled) setStats(snap);
       },
@@ -147,12 +163,8 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
         await engine.joinRoom(channelKey, clientId);
       } catch (err) {
         if (!cancelled) {
-          const message =
-            err instanceof Error
-              ? err.message
-              : 'Kamera veya mikrofon izni alınamadı. Tarayıcı izinlerini kontrol edin.';
           setCallState('error');
-          setStatusMessage(message);
+          setCustomError(err instanceof Error && err.message ? err.message : null);
         }
       }
     };
@@ -168,6 +180,25 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
       engineRef.current = null;
     };
   }, [roomName, pin, refreshDevices]);
+
+  const statusText = useMemo(() => {
+    switch (callState) {
+      case 'joining':
+        return t.preparingCamera;
+      case 'waiting':
+        return t.waitingForPartner;
+      case 'connecting':
+        return t.connecting;
+      case 'reconnecting':
+        return t.reconnecting;
+      case 'room-full':
+        return t.roomFull;
+      case 'error':
+        return customError || t.mediaPermissionError;
+      default:
+        return '';
+    }
+  }, [callState, customError, t]);
 
   const activeVideoDevice = useMemo(
     () => videoDevices.find((d) => d.deviceId === activeVideoDeviceId),
@@ -236,7 +267,7 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
       setCameraSheetOpen(false);
     } catch (err) {
       const detail = err instanceof Error && err.message ? ` (${err.message})` : '';
-      setCameraError(`Bu kamera açılamadı. Başka bir lens veya kamera seçin.${detail}`);
+      setCameraError(`${t.cameraSwitchError}${detail}`);
     } finally {
       setSwitchingDeviceId(null);
     }
@@ -313,20 +344,16 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
         />
 
         {/* Waiting / Room Full / Error Status Banner */}
-        {callState !== 'connected' && (
+        {callState !== 'connected' && statusText && (
           <div
             className="pointer-events-none absolute inset-0 flex items-center justify-center p-4"
             aria-live="polite"
           >
-            <div className="pointer-events-auto max-w-xs rounded-3xl border border-white/15 bg-zinc-950/75 px-5 py-4 text-center shadow-2xl backdrop-blur-xl">
-              <div className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
+            <div className="pointer-events-auto max-w-xs rounded-3xl border border-zinc-200/80 dark:border-white/15 bg-white/85 dark:bg-zinc-950/75 px-5 py-4 text-center shadow-2xl backdrop-blur-xl">
+              <div className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                 <Wifi className="h-4 w-4 animate-pulse" />
               </div>
-              <p className="text-sm font-medium text-white">{statusMessage}</p>
-              <p className="mt-1 text-xs text-zinc-400">
-                Oda: <span className="text-zinc-200">{roomName}</span>
-                {signalingMode === 'local' ? ' • Yerel Test' : ''}
-              </p>
+              <p className="text-sm font-medium text-zinc-900 dark:text-white">{statusText}</p>
               {(callState === 'room-full' || callState === 'error') && (
                 <button
                   type="button"
@@ -334,9 +361,9 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
                     e.stopPropagation();
                     void handleHangup();
                   }}
-                  className="mt-3.5 w-full rounded-xl bg-white/12 py-2 text-xs font-semibold text-white hover:bg-white/20"
+                  className="mt-3.5 w-full rounded-xl bg-zinc-200 dark:bg-white/12 py-2 text-xs font-semibold text-zinc-900 dark:text-white hover:bg-zinc-300 dark:hover:bg-white/20"
                 >
-                  Giriş Ekranına Dön
+                  {t.backToLogin}
                 </button>
               )}
             </div>
@@ -346,9 +373,9 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
         {/* PiP Thumbnail */}
         {pipStream && (
           <div
-            className={`absolute z-20 ${
+            className={`absolute z-20 safe-top ${
               chatOpen ? 'h-24 w-16 sm:h-32 sm:w-20' : 'h-36 w-24 sm:h-44 sm:w-28'
-            } overflow-hidden rounded-2xl border border-white/20 bg-zinc-900 shadow-2xl transition-all duration-300 ${CORNER_CLASSES[pipCorner]}`}
+            } overflow-hidden rounded-2xl border border-white/25 bg-zinc-900 shadow-2xl transition-all duration-300 ${CORNER_CLASSES[pipCorner]}`}
             onClick={(e) => {
               e.stopPropagation();
               setSwapped((s) => !s);
@@ -357,7 +384,7 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
               e.stopPropagation();
               cyclePipCorner();
             }}
-            title="Değiştirmek için dokun, köşe değiştirmek için çift dokun"
+            title={t.pipTooltip}
           >
             <video
               ref={pipVideoRef}
@@ -376,38 +403,10 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
           </div>
         )}
 
-        {/* Top Subtle Status Pill (toggles with tap) */}
-        <div
-          className={`absolute top-0 left-0 right-0 z-30 flex justify-center safe-top safe-x transition-all duration-300 ${
-            controlsVisible
-              ? 'opacity-100 translate-y-0'
-              : 'pointer-events-none opacity-0 -translate-y-4'
-          }`}
-        >
-          <div
-            className="flex items-center gap-2 rounded-full border border-white/12 bg-zinc-950/60 px-3.5 py-1.5 text-xs text-zinc-200 backdrop-blur-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                callState === 'connected'
-                  ? 'bg-emerald-400'
-                  : callState === 'reconnecting'
-                    ? 'bg-amber-400 animate-pulse'
-                    : 'bg-zinc-400 animate-pulse'
-              }`}
-            />
-            <span className="font-medium">{roomName}</span>
-            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-              {VIDEO_QUALITY_PROFILES[quality].shortLabel}
-            </span>
-          </div>
-        </div>
-
         {/* Optional Live Quality Stats Overlay */}
         {showStats && stats && (
           <div
-            className="absolute left-3 top-14 z-20 rounded-2xl border border-white/12 bg-zinc-950/70 px-3 py-2 text-[11px] font-mono text-zinc-200 backdrop-blur-xl"
+            className="absolute left-3 top-4 z-20 safe-top rounded-2xl border border-white/15 bg-zinc-950/75 px-3 py-2 text-[11px] font-mono text-zinc-200 backdrop-blur-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div>
@@ -435,9 +434,9 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
                 e.stopPropagation();
                 setChatOpen(true);
               }}
-              className="flex max-w-xs items-center gap-2.5 rounded-2xl border border-emerald-500/30 bg-zinc-950/85 px-4 py-2.5 text-left text-xs text-zinc-100 shadow-2xl backdrop-blur-xl"
+              className="flex max-w-xs items-center gap-2.5 rounded-2xl border border-emerald-500/30 bg-white/90 dark:bg-zinc-950/85 px-4 py-2.5 text-left text-xs text-zinc-900 dark:text-zinc-100 shadow-2xl backdrop-blur-xl"
             >
-              <MessageCircle className="h-4 w-4 shrink-0 text-emerald-400" />
+              <MessageCircle className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <span className="truncate">{incomingPreview.text}</span>
             </button>
           </div>
@@ -454,18 +453,18 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
           }`}
         >
           <div
-            className="flex items-center gap-2 sm:gap-2.5 rounded-full border border-white/15 bg-zinc-950/75 px-3 py-2 shadow-2xl backdrop-blur-2xl"
+            className="flex items-center gap-2 sm:gap-2.5 rounded-full border border-zinc-200/80 dark:border-white/15 bg-white/85 dark:bg-zinc-950/75 px-3 py-2 shadow-2xl backdrop-blur-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Mute / Unmute Mic */}
             <button
               type="button"
               onClick={handleToggleMic}
-              aria-label={micMuted ? 'Mikrofonu aç' : 'Mikrofonu sustur'}
+              aria-label={micMuted ? t.unmuteMic : t.muteMic}
               className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition active:scale-90 ${
                 micMuted
                   ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/30'
-                  : 'bg-white/12 text-white hover:bg-white/20'
+                  : 'bg-zinc-900/10 dark:bg-white/12 text-zinc-900 dark:text-white hover:bg-zinc-900/20 dark:hover:bg-white/20'
               }`}
             >
               {micMuted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
@@ -475,11 +474,11 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
             <button
               type="button"
               onClick={handleToggleCamera}
-              aria-label={cameraOff ? 'Kamerayı aç' : 'Kamerayı kapat'}
+              aria-label={cameraOff ? t.turnOnCamera : t.turnOffCamera}
               className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition active:scale-90 ${
                 cameraOff
                   ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/30'
-                  : 'bg-white/12 text-white hover:bg-white/20'
+                  : 'bg-zinc-900/10 dark:bg-white/12 text-zinc-900 dark:text-white hover:bg-zinc-900/20 dark:hover:bg-white/20'
               }`}
             >
               {cameraOff ? <VideoOff className="h-5 w-5" /> : <Video className="h-5 w-5" />}
@@ -493,8 +492,8 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
                 void refreshDevices();
                 setCameraSheetOpen(true);
               }}
-              aria-label="Kamera ve lens seç"
-              className="relative flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-white/12 text-white transition active:scale-90 hover:bg-white/20"
+              aria-label={t.pickCamera}
+              className="relative flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-zinc-900/10 dark:bg-white/12 text-zinc-900 dark:text-white transition active:scale-90 hover:bg-zinc-900/20 dark:hover:bg-white/20"
             >
               <SwitchCamera className="h-5 w-5" />
               {videoDevices.length > 1 && (
@@ -508,11 +507,11 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
             <button
               type="button"
               onClick={() => setChatOpen((open) => !open)}
-              aria-label={chatOpen ? 'Sohbeti kapat' : 'Sohbeti aç'}
+              aria-label={chatOpen ? t.closeChat : t.openChat}
               className={`relative flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition active:scale-90 ${
                 chatOpen
                   ? 'bg-emerald-500 text-zinc-950 shadow-lg shadow-emerald-500/30'
-                  : 'bg-white/12 text-white hover:bg-white/20'
+                  : 'bg-zinc-900/10 dark:bg-white/12 text-zinc-900 dark:text-white hover:bg-zinc-900/20 dark:hover:bg-white/20'
               }`}
             >
               <MessageCircle className="h-5 w-5" />
@@ -523,15 +522,15 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
               )}
             </button>
 
-            {/* Quality & Audio Settings */}
+            {/* Quality, Theme, Language & Audio Settings */}
             <button
               type="button"
               onClick={() => {
                 void refreshDevices();
                 setSettingsSheetOpen(true);
               }}
-              aria-label="Kalite ve ses ayarları"
-              className="flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-white/12 text-white transition active:scale-90 hover:bg-white/20"
+              aria-label={t.openSettings}
+              className="flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-zinc-900/10 dark:bg-white/12 text-zinc-900 dark:text-white transition active:scale-90 hover:bg-zinc-900/20 dark:hover:bg-white/20"
             >
               <SlidersHorizontal className="h-5 w-5" />
             </button>
@@ -540,7 +539,7 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
             <button
               type="button"
               onClick={() => void handleHangup()}
-              aria-label="Görüşmeyi sonlandır"
+              aria-label={t.endCall}
               className="flex h-11 w-12 sm:h-12 sm:w-14 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg shadow-rose-600/30 transition active:scale-90 hover:bg-rose-500"
             >
               <PhoneOff className="h-5 w-5" />
@@ -549,10 +548,11 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
         </div>
       </div>
 
-      {/* Split-Screen Live Chat Panel (50% bottom in portrait, 50% right in landscape) */}
+      {/* Split-Screen Live Chat Panel */}
       {chatOpen && (
         <ChatPanel
           messages={chatMessages}
+          t={t}
           onSend={(text) => void handleSendChat(text)}
           onClose={() => setChatOpen(false)}
         />
@@ -565,12 +565,13 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
         activeDeviceId={activeVideoDeviceId}
         switchingDeviceId={switchingDeviceId}
         errorMessage={cameraError}
+        t={t}
         onSelect={(id) => void handleSelectCamera(id)}
         onRefresh={() => void refreshDevices()}
         onClose={() => setCameraSheetOpen(false)}
       />
 
-      {/* Quality & Audio Settings Sheet */}
+      {/* Quality, Theme, Language & Audio Settings Sheet */}
       <QualitySettingsSheet
         open={settingsSheetOpen}
         quality={quality}
@@ -579,11 +580,16 @@ export function CallScreen({ roomName, pin, onExit }: CallScreenProps) {
         rawAudio={rawAudio}
         audioDevices={audioDevices}
         activeAudioDeviceId={activeAudioDeviceId}
+        language={language}
+        theme={theme}
+        t={t}
         onChangeQuality={(q) => void handleChangeQuality(q)}
         onChangeVideoFit={setVideoFit}
         onToggleStats={() => setShowStats((s) => !s)}
         onToggleRawAudio={() => void handleToggleRawAudio()}
         onSelectAudioDevice={(id) => void handleSelectAudio(id)}
+        onChangeLanguage={onChangeLanguage}
+        onChangeTheme={onChangeTheme}
         onClose={() => setSettingsSheetOpen(false)}
       />
     </div>

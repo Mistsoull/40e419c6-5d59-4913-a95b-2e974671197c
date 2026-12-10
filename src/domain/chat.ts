@@ -27,9 +27,9 @@ export function appendChatMessage(
   return next;
 }
 
-export function formatMessageTime(ts: number): string {
+export function formatMessageTime(ts: number, locale: string = 'tr-TR'): string {
   try {
-    return new Date(ts).toLocaleTimeString('tr-TR', {
+    return new Date(ts).toLocaleTimeString(locale, {
       hour: '2-digit',
       minute: '2-digit',
     });

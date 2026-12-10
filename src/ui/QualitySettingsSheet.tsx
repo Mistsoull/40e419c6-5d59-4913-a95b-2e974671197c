@@ -1,10 +1,18 @@
-import { Activity, Check, Maximize2, Mic, Minimize2, SlidersHorizontal, X } from 'lucide-react';
 import {
-  QUALITY_PROFILE_ORDER,
-  VIDEO_QUALITY_PROFILES,
-  type VideoQualityId,
-} from '../domain/videoQuality';
+  Activity,
+  Check,
+  Globe,
+  Maximize2,
+  Mic,
+  Minimize2,
+  Moon,
+  SlidersHorizontal,
+  Sun,
+  X,
+} from 'lucide-react';
+import { QUALITY_PROFILE_ORDER, type VideoQualityId } from '../domain/videoQuality';
 import type { AudioDeviceOption } from '../domain/mediaDevices';
+import type { Language, ThemeMode, Translations } from '../i18n/translations';
 
 interface QualitySettingsSheetProps {
   open: boolean;
@@ -14,11 +22,16 @@ interface QualitySettingsSheetProps {
   rawAudio: boolean;
   audioDevices: AudioDeviceOption[];
   activeAudioDeviceId?: string;
+  language: Language;
+  theme: ThemeMode;
+  t: Translations;
   onChangeQuality: (q: VideoQualityId) => void;
   onChangeVideoFit: (fit: 'cover' | 'contain') => void;
   onToggleStats: () => void;
   onToggleRawAudio: () => void;
   onSelectAudioDevice: (deviceId: string) => void;
+  onChangeLanguage: (lang: Language) => void;
+  onChangeTheme: (theme: ThemeMode) => void;
   onClose: () => void;
 }
 
@@ -30,11 +43,16 @@ export function QualitySettingsSheet({
   rawAudio,
   audioDevices,
   activeAudioDeviceId,
+  language,
+  theme,
+  t,
   onChangeQuality,
   onChangeVideoFit,
   onToggleStats,
   onToggleRawAudio,
   onSelectAudioDevice,
+  onChangeLanguage,
+  onChangeTheme,
   onClose,
 }: QualitySettingsSheetProps) {
   if (!open) return null;
@@ -48,33 +66,97 @@ export function QualitySettingsSheet({
       }}
     >
       <div
-        className="w-full max-w-md rounded-t-3xl border-t border-x border-white/15 bg-zinc-900/95 p-5 shadow-2xl backdrop-blur-2xl safe-bottom max-h-[80dvh] flex flex-col"
+        className="w-full max-w-md rounded-t-3xl border-t border-x border-zinc-200 dark:border-white/15 bg-white/95 dark:bg-zinc-900/95 p-5 shadow-2xl backdrop-blur-2xl safe-bottom max-h-[82dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <SlidersHorizontal className="h-5 w-5 text-emerald-400" />
-            <h2 className="text-base font-semibold text-white">Kalite & Ayarlar</h2>
+            <SlidersHorizontal className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+            <h2 className="text-base font-semibold text-zinc-900 dark:text-white">
+              {t.settingsTitle}
+            </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Kapat"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/8 text-zinc-300 hover:bg-white/15"
+            aria-label={t.close}
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-100 dark:bg-white/8 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-white/15"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <div className="overflow-y-auto space-y-5 pr-1">
+          {/* Theme & Language */}
+          <section>
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              {t.appearanceSection}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {/* Language Switcher */}
+              <div className="flex items-center justify-between rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-100/80 dark:bg-white/5 px-3 py-2">
+                <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  <Globe className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                  {t.languageLabel}
+                </span>
+                <div className="inline-flex rounded-full bg-zinc-200/80 dark:bg-zinc-950/70 p-0.5 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => onChangeLanguage('tr')}
+                    className={`rounded-full px-2 py-0.5 transition ${
+                      language === 'tr'
+                        ? 'bg-emerald-500 text-zinc-950'
+                        : 'text-zinc-600 dark:text-zinc-400'
+                    }`}
+                  >
+                    TR
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeLanguage('de')}
+                    className={`rounded-full px-2 py-0.5 transition ${
+                      language === 'de'
+                        ? 'bg-emerald-500 text-zinc-950'
+                        : 'text-zinc-600 dark:text-zinc-400'
+                    }`}
+                  >
+                    DE
+                  </button>
+                </div>
+              </div>
+
+              {/* Theme Switcher */}
+              <button
+                type="button"
+                onClick={() => onChangeTheme(theme === 'dark' ? 'light' : 'dark')}
+                className="flex items-center justify-between rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-100/80 dark:bg-white/5 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10"
+              >
+                <span>{t.themeLabel}</span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-zinc-200/80 dark:bg-zinc-950/70 px-2 py-0.5 text-[11px] font-semibold">
+                  {theme === 'dark' ? (
+                    <>
+                      <Moon className="h-3 w-3 text-emerald-400" />
+                      {t.themeDark}
+                    </>
+                  ) : (
+                    <>
+                      <Sun className="h-3 w-3 text-amber-500" />
+                      {t.themeLight}
+                    </>
+                  )}
+                </span>
+              </button>
+            </div>
+          </section>
+
           {/* Video Quality */}
           <section>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-              Görüntü Kalitesi
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              {t.videoQualitySection}
             </p>
             <div className="space-y-1.5">
               {QUALITY_PROFILE_ORDER.map((id) => {
-                const p = VIDEO_QUALITY_PROFILES[id];
+                const qText = t.qualityLabels[id];
                 const active = quality === id;
                 return (
                   <button
@@ -83,13 +165,15 @@ export function QualitySettingsSheet({
                     onClick={() => onChangeQuality(id)}
                     className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-2.5 text-left transition ${
                       active
-                        ? 'border-emerald-500/60 bg-emerald-500/15 text-white'
-                        : 'border-white/8 bg-white/5 text-zinc-200 hover:bg-white/10'
+                        ? 'border-emerald-500/60 bg-emerald-500/15 text-zinc-900 dark:text-white'
+                        : 'border-zinc-200 dark:border-white/8 bg-zinc-100/70 dark:bg-white/5 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
                     }`}
                   >
                     <div className="pr-2">
-                      <p className="text-sm font-medium">{p.label}</p>
-                      <p className="text-[11px] text-zinc-400">{p.description}</p>
+                      <p className="text-sm font-medium">{qText.label}</p>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {qText.description}
+                      </p>
                     </div>
                     {active && (
                       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-zinc-950">
@@ -107,17 +191,17 @@ export function QualitySettingsSheet({
             <button
               type="button"
               onClick={() => onChangeVideoFit(videoFit === 'cover' ? 'contain' : 'cover')}
-              className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3 py-2.5 text-xs font-medium text-zinc-200 hover:bg-white/10"
+              className="flex items-center justify-center gap-2 rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-100/80 dark:bg-white/5 px-3 py-2.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10"
             >
               {videoFit === 'cover' ? (
                 <>
-                  <Minimize2 className="h-4 w-4 text-emerald-400" />
-                  <span>Sığdır (Kırpmasız)</span>
+                  <Minimize2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>{t.fitContain}</span>
                 </>
               ) : (
                 <>
-                  <Maximize2 className="h-4 w-4 text-emerald-400" />
-                  <span>Tam Ekran Doldur</span>
+                  <Maximize2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>{t.fitCover}</span>
                 </>
               )}
             </button>
@@ -126,31 +210,31 @@ export function QualitySettingsSheet({
               onClick={onToggleStats}
               className={`flex items-center justify-center gap-2 rounded-2xl border px-3 py-2.5 text-xs font-medium transition ${
                 showStats
-                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                  : 'border-white/10 bg-white/5 text-zinc-200 hover:bg-white/10'
+                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-zinc-200 dark:border-white/10 bg-zinc-100/80 dark:bg-white/5 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
               }`}
             >
               <Activity className="h-4 w-4" />
-              <span>Canlı Kalite Bilgisi</span>
+              <span>{t.liveStats}</span>
             </button>
           </section>
 
           {/* Audio Devices & Raw Audio */}
           <section>
             <div className="mb-2 flex items-center justify-between">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                Mikrofon ({audioDevices.length})
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                {t.microphoneSection} ({audioDevices.length})
               </p>
               <button
                 type="button"
                 onClick={onToggleRawAudio}
                 className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
                   rawAudio
-                    ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
-                    : 'bg-white/8 text-zinc-400'
+                    ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 ring-1 ring-amber-500/40'
+                    : 'bg-zinc-200/80 dark:bg-white/8 text-zinc-600 dark:text-zinc-400'
                 }`}
               >
-                {rawAudio ? 'Ham Ses: Açık' : 'Yankı Önleme: Açık'}
+                {rawAudio ? t.rawAudioOn : t.echoCancelOn}
               </button>
             </div>
             <div className="space-y-1.5">
@@ -163,15 +247,15 @@ export function QualitySettingsSheet({
                     onClick={() => onSelectAudioDevice(mic.deviceId)}
                     className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-2.5 text-left transition ${
                       active
-                        ? 'border-emerald-500/60 bg-emerald-500/15 text-white'
-                        : 'border-white/8 bg-white/5 text-zinc-200 hover:bg-white/10'
+                        ? 'border-emerald-500/60 bg-emerald-500/15 text-zinc-900 dark:text-white'
+                        : 'border-zinc-200 dark:border-white/8 bg-zinc-100/70 dark:bg-white/5 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
                     }`}
                   >
                     <span className="flex items-center gap-2 truncate text-sm">
-                      <Mic className="h-4 w-4 shrink-0 text-zinc-400" />
+                      <Mic className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
                       <span className="truncate">{mic.displayName}</span>
                     </span>
-                    {active && <Check className="h-4 w-4 shrink-0 text-emerald-400" />}
+                    {active && <Check className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />}
                   </button>
                 );
               })}
