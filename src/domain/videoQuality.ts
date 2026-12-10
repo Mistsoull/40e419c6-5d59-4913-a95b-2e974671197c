@@ -124,19 +124,31 @@ export function buildVideoConstraints(
   return constraints;
 }
 
+export interface AudioConstraintOptions {
+  deviceId?: string;
+  /** Disables echoCancellation to keep Bluetooth A2DP stereo output while using phone mic, keeping voice clarity on */
+  headphonePhoneMicMode?: boolean;
+}
+
 export function buildAudioConstraints(
-  deviceId?: string,
-  highFidelityRawAudio = false,
+  deviceIdOrOptions?: string | AudioConstraintOptions,
+  headphonePhoneMicModeLegacy = false,
 ): MediaTrackConstraints {
+  const opts: AudioConstraintOptions =
+    typeof deviceIdOrOptions === 'string' || deviceIdOrOptions === undefined
+      ? { deviceId: deviceIdOrOptions, headphonePhoneMicMode: headphonePhoneMicModeLegacy }
+      : deviceIdOrOptions;
+
+  const hpMode = Boolean(opts.headphonePhoneMicMode);
   const constraints: MediaTrackConstraints = {
-    echoCancellation: !highFidelityRawAudio,
-    noiseSuppression: !highFidelityRawAudio,
-    autoGainControl: !highFidelityRawAudio,
+    echoCancellation: !hpMode,
+    noiseSuppression: true,
+    autoGainControl: true,
     sampleRate: { ideal: 48000 },
     channelCount: { ideal: 1 },
   };
-  if (deviceId) {
-    constraints.deviceId = { exact: deviceId };
+  if (opts.deviceId) {
+    constraints.deviceId = { exact: opts.deviceId };
   }
   return constraints;
 }

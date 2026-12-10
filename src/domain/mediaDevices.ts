@@ -151,6 +151,26 @@ export function isAndroidBrowser(): boolean {
   return /android/i.test(navigator.userAgent || '');
 }
 
+const BLUETOOTH_MIC_PATTERN = /\b(bluetooth|buds|airpods|hands[- ]?free|headset)\b/i;
+
+/**
+ * Picks the best built-in phone/device microphone (avoiding Bluetooth headset mics)
+ * when the user wants headphone playback + phone microphone capture.
+ */
+export function findBuiltInPhoneMic(devices: AudioDeviceOption[]): AudioDeviceOption | undefined {
+  const nonBluetooth = devices.filter(
+    (d) =>
+      d.deviceId !== 'default' &&
+      d.deviceId !== 'communications' &&
+      !BLUETOOTH_MIC_PATTERN.test(d.displayName),
+  );
+  // Prefer Speakerphone / Built-in / Internal mic if listed
+  return (
+    nonBluetooth.find((d) => /\b(speakerphone|built[- ]?in|internal|phone|bottom|mic)\b/i.test(d.displayName)) ||
+    nonBluetooth[0]
+  );
+}
+
 export function shouldMirrorCamera(device: VideoDeviceOption | undefined): boolean {
   if (!device) return true;
   return device.group === 'front';

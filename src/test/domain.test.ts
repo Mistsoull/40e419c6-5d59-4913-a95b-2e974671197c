@@ -15,6 +15,7 @@ import {
   categorizeAudioInputs,
   categorizeAudioOutputs,
   categorizeVideoDevices,
+  findBuiltInPhoneMic,
   shouldMirrorCamera,
 } from '../domain/mediaDevices';
 import { buildRtcConfiguration } from '../domain/iceConfig';
@@ -131,6 +132,13 @@ describe('mediaDevices', () => {
     ];
     expect(categorizeAudioInputs(raw)).toHaveLength(1);
     expect(categorizeAudioOutputs(raw)).toHaveLength(2);
+
+    const builtIn = findBuiltInPhoneMic([
+      { deviceId: 'default', displayName: 'Default' },
+      { deviceId: 'bt', displayName: 'Bluetooth headset' },
+      { deviceId: 'phone', displayName: 'Speakerphone' },
+    ]);
+    expect(builtIn?.deviceId).toBe('phone');
   });
 });
 

@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { appendChatMessage, type ChatMessage } from '../domain/chat';
 import { deriveRoomChannelKey, generateClientId } from '../domain/roomAuth';
-import { shouldMirrorCamera } from '../domain/mediaDevices';
+import { findBuiltInPhoneMic, shouldMirrorCamera } from '../domain/mediaDevices';
 import { DEFAULT_QUALITY_PROFILE, type VideoQualityId } from '../domain/videoQuality';
 import type { Language, ThemeMode, Translations } from '../i18n/translations';
 import {
@@ -400,9 +400,14 @@ export function CallScreen({
   const handleToggleRawAudio = async () => {
     const next = !rawAudio;
     setRawAudio(next);
-    if (engineRef.current && activeAudioDeviceId) {
+    if (!engineRef.current) return;
+    // When turning ON "Headphone + Phone Mic", automatically switch off Bluetooth mic if a phone mic is available
+    const preferredPhoneMic = next ? findBuiltInPhoneMic(audioDevices) : undefined;
+    const targetMicId = preferredPhoneMic?.deviceId || activeAudioDeviceId;
+    if (targetMicId) {
       try {
-        await engineRef.current.switchMicrophone(activeAudioDeviceId, next);
+        await engineRef.current.switchMicrophone(targetMicId, next);
+        setActiveAudioDeviceId(engineRef.current.getActiveAudioDeviceId() || targetMicId);
       } catch {
         // Ignore
       }

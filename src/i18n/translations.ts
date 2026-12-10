@@ -78,6 +78,8 @@ export interface Translations {
   androidSpeakerHint: string;
   rawAudioOn: string;
   echoCancelOn: string;
+  headphoneMicTitle: string;
+  headphoneMicDesc: string;
   appearanceSection: string;
 
   // Chat
@@ -178,8 +180,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     iosSpeakerHint: 'iPhone Safari ses çıkışını iOS Kontrol Merkezi / AirPlay menüsünden yönetir.',
     androidSpeakerHint:
       'Android Chrome tarayıcıya yalnızca tek varsayılan çıkış verir. Kulaklık ↔ Telefon Hoparlörü geçişi için yukarıdan Bluetooth / Speakerphone seçebilir veya telefonun üst panelindeki Medya Çıkışı menüsünü kullanabilirsin.',
-    rawAudioOn: 'Ham Ses: Açık',
-    echoCancelOn: 'Yankı Önleme: Açık',
+    rawAudioOn: 'Açık',
+    echoCancelOn: 'Kapalı',
+    headphoneMicTitle: 'Kulaklık + Telefon Mikrofonu',
+    headphoneMicDesc:
+      'Sesi kulaklıktan alıp telefon mikrofonunu kullanır. Samsung\'da kesin çözüm: Bluetooth → Buds 3 (⚙️) → "Aramalar"ı kapat, "Ses" açık kalsın.',
     appearanceSection: 'Tema, Dil & Bildirim',
 
     chatTitle: 'Canlı Sohbet',
@@ -279,8 +284,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     iosSpeakerHint: 'Auf dem iPhone erfolgt die Audioausgabe über das Kontrollzentrum / AirPlay.',
     androidSpeakerHint:
       'Android Chrome stellt dem Browser nur einen Standard-Ausgang bereit. Zum Wechseln zwischen Kopfhörer und Lautsprecher oben Bluetooth / Speakerphone wählen oder im Android-Schnellmenü „Medienausgabe“ nutzen.',
-    rawAudioOn: 'Roh-Audio: An',
-    echoCancelOn: 'Echounterdrückung: An',
+    rawAudioOn: 'Aktiv',
+    echoCancelOn: 'Aus',
+    headphoneMicTitle: 'Kopfhörer + Handy-Mikrofon',
+    headphoneMicDesc:
+      'Ton über Kopfhörer, Stimme über das Handy-Mikrofon. Tipp für Samsung: Bluetooth → Buds 3 (⚙️) → „Anrufe“ aus, „Audio“ an lassen.',
     appearanceSection: 'Design, Sprache & Mitteilungen',
 
     chatTitle: 'Live-Chat',

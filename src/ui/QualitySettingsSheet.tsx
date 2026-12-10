@@ -270,23 +270,40 @@ export function QualitySettingsSheet({
           </section>
 
           {/* Audio Input: Microphone */}
-          <section>
-            <div className="mb-2 flex items-center justify-between">
+          <section className="space-y-2">
+            <div className="flex items-center justify-between">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                 {t.microphoneInputSection} ({audioDevices.length})
               </p>
-              <button
-                type="button"
-                onClick={onToggleRawAudio}
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
+            </div>
+
+            {/* Dedicated Headphone Playback + Phone Mic Toggle */}
+            <button
+              type="button"
+              onClick={onToggleRawAudio}
+              className={`flex w-full items-start justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition ${
+                rawAudio
+                  ? 'border-emerald-500/60 bg-emerald-500/15 text-zinc-900 dark:text-white'
+                  : 'border-zinc-200 dark:border-white/10 bg-zinc-100/80 dark:bg-white/5 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-semibold">{t.headphoneMicTitle}</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
+                  {t.headphoneMicDesc}
+                </p>
+              </div>
+              <span
+                className={`mt-0.5 shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                   rawAudio
-                    ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 ring-1 ring-amber-500/40'
-                    : 'bg-zinc-200/80 dark:bg-white/8 text-zinc-600 dark:text-zinc-400'
+                    ? 'bg-emerald-500 text-zinc-950'
+                    : 'bg-zinc-200 dark:bg-white/10 text-zinc-600 dark:text-zinc-400'
                 }`}
               >
                 {rawAudio ? t.rawAudioOn : t.echoCancelOn}
-              </button>
-            </div>
+              </span>
+            </button>
+
             <div className="space-y-1.5">
               {audioDevices.map((mic) => {
                 const active = mic.deviceId === activeAudioDeviceId;
