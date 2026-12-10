@@ -6,8 +6,10 @@ import {
   Check,
   FlipHorizontal2,
   Globe,
+  Maximize,
   Maximize2,
   Mic,
+  Minimize,
   Minimize2,
   Moon,
   SlidersHorizontal,
@@ -25,6 +27,8 @@ interface QualitySettingsSheetProps {
   quality: VideoQualityId;
   videoFit: 'cover' | 'contain';
   mirrorFlipped: boolean;
+  fullscreenSupported: boolean;
+  isFullscreen: boolean;
   showStats: boolean;
   rawAudio: boolean;
   audioDevices: AudioDeviceOption[];
@@ -39,6 +43,7 @@ interface QualitySettingsSheetProps {
   onChangeQuality: (q: VideoQualityId) => void;
   onChangeVideoFit: (fit: 'cover' | 'contain') => void;
   onToggleMirror: () => void;
+  onToggleFullscreen: () => void;
   onToggleStats: () => void;
   onToggleRawAudio: () => void;
   onSelectAudioDevice: (deviceId: string) => void;
@@ -55,6 +60,8 @@ export function QualitySettingsSheet({
   quality,
   videoFit,
   mirrorFlipped,
+  fullscreenSupported,
+  isFullscreen,
   showStats,
   rawAudio,
   audioDevices,
@@ -69,6 +76,7 @@ export function QualitySettingsSheet({
   onChangeQuality,
   onChangeVideoFit,
   onToggleMirror,
+  onToggleFullscreen,
   onToggleStats,
   onToggleRawAudio,
   onSelectAudioDevice,
@@ -298,6 +306,36 @@ export function QualitySettingsSheet({
                 {mirrorFlipped ? t.rawAudioOn : t.echoCancelOn}
               </span>
             </button>
+
+            {fullscreenSupported && (
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-2.5 text-xs font-medium transition ${
+                  isFullscreen
+                    ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    : 'border-zinc-200 dark:border-white/10 bg-zinc-100/80 dark:bg-white/5 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  {isFullscreen ? (
+                    <Minimize className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <Maximize className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  )}
+                  <span>{isFullscreen ? t.fullscreenExit : t.fullscreenEnter}</span>
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    isFullscreen
+                      ? 'bg-emerald-500 text-zinc-950'
+                      : 'bg-zinc-200 dark:bg-white/10 text-zinc-600 dark:text-zinc-400'
+                  }`}
+                >
+                  {isFullscreen ? t.rawAudioOn : t.echoCancelOn}
+                </span>
+              </button>
+            )}
           </section>
 
           {/* Audio Input: Microphone */}

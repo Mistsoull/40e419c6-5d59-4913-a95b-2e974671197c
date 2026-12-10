@@ -70,6 +70,8 @@ export interface Translations {
   fitContain: string;
   fitCover: string;
   mirrorSelfView: string;
+  fullscreenEnter: string;
+  fullscreenExit: string;
   liveStats: string;
   microphoneInputSection: string;
   speakerOutputSection: string;
@@ -174,6 +176,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     fitContain: 'Sığdır (Kırpmasız)',
     fitCover: 'Tam Ekran Doldur',
     mirrorSelfView: 'Kendi Görüntümü Ters Çevir',
+    fullscreenEnter: 'Tam Ekran (Bildirim Çubuğunu Gizle)',
+    fullscreenExit: 'Tam Ekrandan Çık',
     liveStats: 'Canlı Kalite Bilgisi',
     microphoneInputSection: 'Mikrofon (Giriş)',
     speakerOutputSection: 'Hoparlör (Çıkış)',
@@ -184,9 +188,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       'Android Chrome tarayıcıya yalnızca tek varsayılan çıkış verir. Kulaklık ↔ Telefon Hoparlörü geçişi için yukarıdan Bluetooth / Speakerphone seçebilir veya telefonun üst panelindeki Medya Çıkışı menüsünü kullanabilirsin.',
     rawAudioOn: 'Açık',
     echoCancelOn: 'Kapalı',
-    headphoneMicTitle: 'Kulaklık + Telefon Mikrofonu',
+    headphoneMicTitle: 'Kulaklık (Medya) + Telefon Mikrofonu',
     headphoneMicDesc:
-      'Sesi kulaklıktan alıp telefon mikrofonunu kullanır. Samsung\'da kesin çözüm: Bluetooth → Buds 3 (⚙️) → "Aramalar"ı kapat, "Ses" açık kalsın.',
+      'Sesi Bluetooth A2DP medya kanalından kulaklığa (Buds 3 vb.) verir, sesi telefon mikrofonundan alır. Buds 3 ayarında "Aramalar" kapalı, "Ses" açık olmalıdır.',
     appearanceSection: 'Tema, Dil & Bildirim',
 
     chatTitle: 'Canlı Sohbet',
@@ -279,6 +283,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     fitContain: 'Einpassen (ohne Beschnitt)',
     fitCover: 'Vollbild füllen',
     mirrorSelfView: 'Eigenes Bild spiegeln',
+    fullscreenEnter: 'Vollbild (Statusleiste ausblenden)',
+    fullscreenExit: 'Vollbild beenden',
     liveStats: 'Live-Qualitätsdaten',
     microphoneInputSection: 'Mikrofon (Eingang)',
     speakerOutputSection: 'Lautsprecher (Ausgang)',
@@ -289,9 +295,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       'Android Chrome stellt dem Browser nur einen Standard-Ausgang bereit. Zum Wechseln zwischen Kopfhörer und Lautsprecher oben Bluetooth / Speakerphone wählen oder im Android-Schnellmenü „Medienausgabe“ nutzen.',
     rawAudioOn: 'Aktiv',
     echoCancelOn: 'Aus',
-    headphoneMicTitle: 'Kopfhörer + Handy-Mikrofon',
+    headphoneMicTitle: 'Kopfhörer (Media) + Handy-Mikrofon',
     headphoneMicDesc:
-      'Ton über Kopfhörer, Stimme über das Handy-Mikrofon. Tipp für Samsung: Bluetooth → Buds 3 (⚙️) → „Anrufe“ aus, „Audio“ an lassen.',
+      'Spielt Ton über Bluetooth-A2DP-Medienkanal ab und nutzt das Handy-Mikrofon. Bei Buds 3 in Bluetooth: „Anrufe“ aus, „Audio“ an.',
     appearanceSection: 'Design, Sprache & Mitteilungen',
 
     chatTitle: 'Live-Chat',

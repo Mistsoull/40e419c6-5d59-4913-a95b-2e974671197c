@@ -3,6 +3,7 @@ import { TRANSLATIONS, type Language, type ThemeMode } from '../i18n/translation
 
 const LANG_KEY = 'duo-call:lang';
 const THEME_KEY = 'duo-call:theme';
+const HEADPHONE_MIC_KEY = 'duo-call:headphone-phone-mic';
 
 function getInitialLanguage(): Language {
   try {
@@ -27,9 +28,18 @@ function getInitialTheme(): ThemeMode {
   return 'dark';
 }
 
+function getInitialHeadphonePhoneMic(): boolean {
+  try {
+    return localStorage.getItem(HEADPHONE_MIC_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function usePreferences() {
   const [language, setLanguage] = useState<Language>(getInitialLanguage);
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
+  const [headphonePhoneMic, setHeadphonePhoneMic] = useState<boolean>(getInitialHeadphonePhoneMic);
 
   useEffect(() => {
     try {
@@ -59,11 +69,21 @@ export function usePreferences() {
     }
   }, [theme]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(HEADPHONE_MIC_KEY, headphonePhoneMic ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [headphonePhoneMic]);
+
   return {
     language,
     setLanguage,
     theme,
     setTheme,
+    headphonePhoneMic,
+    setHeadphonePhoneMic,
     t: TRANSLATIONS[language],
   };
 }

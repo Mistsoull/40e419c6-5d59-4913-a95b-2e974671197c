@@ -7,6 +7,7 @@ import {
   verifyPin,
 } from '../domain/roomAuth';
 import {
+  buildAudioConstraints,
   buildVideoConstraints,
   prioritizeVideoCodecs,
   tuneSdpForHighQuality,
@@ -101,6 +102,19 @@ describe('videoQuality', () => {
     expect(tuned).toContain('x-google-min-bitrate=350');
     expect(tuned).toContain('maxaveragebitrate=96000');
     expect(tuned).toContain('usedtx=0');
+  });
+
+  it('disables AEC/NS/AGC in headphonePhoneMicMode to keep Android A2DP Media audio active', () => {
+    const normal = buildAudioConstraints({ headphonePhoneMicMode: false });
+    expect(normal.echoCancellation).toBe(true);
+    expect(normal.noiseSuppression).toBe(true);
+    expect(normal.autoGainControl).toBe(true);
+
+    const hpMode = buildAudioConstraints({ deviceId: 'phone-mic', headphonePhoneMicMode: true });
+    expect(hpMode.echoCancellation).toBe(false);
+    expect(hpMode.noiseSuppression).toBe(false);
+    expect(hpMode.autoGainControl).toBe(false);
+    expect(hpMode.deviceId).toEqual({ exact: 'phone-mic' });
   });
 });
 

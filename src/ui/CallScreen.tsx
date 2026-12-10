@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Maximize,
   MessageCircle,
   Mic,
   MicOff,
@@ -12,8 +13,18 @@ import {
   Wifi,
 } from 'lucide-react';
 import { appendChatMessage, type ChatMessage } from '../domain/chat';
+import {
+  enterImmersiveFullscreen,
+  exitImmersiveFullscreen,
+  isFullscreenActive,
+  isFullscreenSupported,
+} from '../domain/fullscreen';
 import { deriveRoomChannelKey, generateClientId } from '../domain/roomAuth';
-import { findBuiltInPhoneMic, shouldMirrorCamera } from '../domain/mediaDevices';
+import {
+  categorizeAudioInputs,
+  findBuiltInPhoneMic,
+  shouldMirrorCamera,
+} from '../domain/mediaDevices';
 import { DEFAULT_QUALITY_PROFILE, type VideoQualityId } from '../domain/videoQuality';
 import type { Language, ThemeMode, Translations } from '../i18n/translations';
 import {
@@ -31,6 +42,7 @@ import {
   type CallStatsSnapshot,
 } from '../services/webrtcEngine';
 import { useMediaDevices } from '../hooks/useMediaDevices';
+import { useMediaStreamWebAudioPlayer } from '../hooks/useMediaStreamWebAudioPlayer';
 import { usePictureInPicture } from '../hooks/usePictureInPicture';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { CameraPickerSheet } from './CameraPickerSheet';
@@ -44,6 +56,8 @@ interface CallScreenProps {
   onChangeLanguage: (lang: Language) => void;
   theme: ThemeMode;
   onChangeTheme: (theme: ThemeMode) => void;
+  headphonePhoneMic: boolean;
+  onChangeHeadphonePhoneMic: (enabled: boolean) => void;
   t: Translations;
   onExit: () => void;
 }
@@ -70,6 +84,8 @@ export function CallScreen({
   onChangeLanguage,
   theme,
   onChangeTheme,
+  headphonePhoneMic,
+  onChangeHeadphonePhoneMic,
   t,
   onExit,
 }: CallScreenProps) {
@@ -80,6 +96,7 @@ export function CallScreen({
   const toastTimerRef = useRef<number | null>(null);
   const channelKeyRef = useRef<string>('');
   const clientIdRef = useRef<string>('');
+  const initialHeadphoneModeRef = useRef<boolean>(headphonePhoneMic);
   const tRef = useRef<Translations>(t);
   tRef.current = t;
 
@@ -93,6 +110,10 @@ export function CallScreen({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [cameraSheetOpen, setCameraSheetOpen] = useState(false);
   const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
+
+  // Fullscreen status (Android Chrome / Desktop immersive mode)
+  const fullscreenSupported = useMemo(() => isFullscreenSupported(), []);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(() => isFullscreenActive());
 
   // Split-screen live chat state
   const [chatOpen, setChatOpen] = useState(false);
@@ -113,7 +134,6 @@ export function CallScreen({
     }
   });
   const [showStats, setShowStats] = useState(false);
-  const [rawAudio, setRawAudio] = useState(false);
   const [switchingDeviceId, setSwitchingDeviceId] = useState<string | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [activeVideoDeviceId, setActiveVideoDeviceId] = useState<string | undefined>();
@@ -137,6 +157,27 @@ export function CallScreen({
   } = useMediaDevices();
 
   useWakeLock(callState !== 'idle' && callState !== 'room-full' && callState !== 'error');
+
+  // Route remote audio via Web Audio API playback stream (Android A2DP Media) when headphonePhoneMic is ON
+  useMediaStreamWebAudioPlayer(remoteStream, headphonePhoneMic, activeAudioOutputId);
+
+  // Set pure black theme-color during call so phone notch/status bar blends seamlessly
+  useEffect(() => {
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    const prev = metaTheme?.getAttribute('content') || '#09090b';
+    metaTheme?.setAttribute('content', '#000000');
+
+    const onFsChange = () => setIsFullscreen(isFullscreenActive());
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange as EventListener);
+
+    return () => {
+      metaTheme?.setAttribute('content', prev);
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange as EventListener);
+      void exitImmersiveFullscreen();
+    };
+  }, []);
 
   useEffect(() => {
     chatOpenRef.current = chatOpen;
@@ -209,15 +250,45 @@ export function CallScreen({
 
     const boot = async () => {
       try {
-        await engine.acquireLocalMedia(DEFAULT_QUALITY_PROFILE);
+        const hpMode = initialHeadphoneModeRef.current;
+
+        // If permission was previously granted and Headphone + Phone Mic is ON, select built-in mic immediately
+        let initialAudioId: string | undefined;
+        if (hpMode && navigator.mediaDevices?.enumerateDevices) {
+          try {
+            const preList = await navigator.mediaDevices.enumerateDevices();
+            initialAudioId = findBuiltInPhoneMic(categorizeAudioInputs(preList))?.deviceId;
+          } catch {
+            // ignore
+          }
+        }
+
+        await engine.acquireLocalMedia(DEFAULT_QUALITY_PROFILE, undefined, initialAudioId, hpMode);
         await refreshDevices();
+        if (cancelled) return;
+
+        // Re-check after permission grant: if hpMode is ON and we landed on a Bluetooth mic, switch to phone mic
+        if (hpMode && navigator.mediaDevices?.enumerateDevices) {
+          try {
+            const postList = await navigator.mediaDevices.enumerateDevices();
+            const mics = categorizeAudioInputs(postList);
+            const builtIn = findBuiltInPhoneMic(mics);
+            const currentId = engine.getActiveAudioDeviceId();
+            if (builtIn && builtIn.deviceId !== currentId) {
+              await engine.switchMicrophone(builtIn.deviceId, true);
+              setActiveAudioDeviceId(engine.getActiveAudioDeviceId() || builtIn.deviceId);
+            }
+          } catch {
+            // ignore
+          }
+        }
+
         if (cancelled) return;
         const channelKey = await deriveRoomChannelKey(roomName, pin);
         const clientId = generateClientId();
         channelKeyRef.current = channelKey;
         clientIdRef.current = clientId;
         await engine.joinRoom(channelKey, clientId);
-        // Register Web Push subscription & notify closed PWA peer if configured
         void registerWebPushForRoom(channelKey, clientId);
         void triggerRemoteJoinPush(
           channelKey,
@@ -283,6 +354,15 @@ export function CallScreen({
     });
   };
 
+  const handleToggleFullscreen = async () => {
+    if (isFullscreenActive()) {
+      await exitImmersiveFullscreen();
+    } else {
+      await enterImmersiveFullscreen();
+    }
+    setIsFullscreen(isFullscreenActive());
+  };
+
   const hasRemote = Boolean(remoteStream);
   const mainStream = hasRemote ? (swapped ? localStream : remoteStream) : localStream;
   const pipStream = hasRemote ? (swapped ? remoteStream : localStream) : null;
@@ -306,11 +386,11 @@ export function CallScreen({
   }, []);
 
   const handleHangup = useCallback(async () => {
+    await exitImmersiveFullscreen();
     await engineRef.current?.hangup();
     onExit();
   }, [onExit]);
 
-  // Native Picture-in-Picture (floating mini screen while switching apps on Android & iOS PWA)
   const { isInPip, isSupported: pipSupported, togglePip } = usePictureInPicture({
     videoRef: hasRemote && swapped ? pipVideoRef : mainVideoRef,
     active: Boolean(mainStream),
@@ -338,14 +418,14 @@ export function CallScreen({
     }
   }, [pipStream]);
 
-  // Apply selected audio output (speaker) via setSinkId on whichever video plays remote audio
+  // Apply selected audio output (speaker) via setSinkId when NOT using Web Audio player
   useEffect(() => {
-    if (!activeAudioOutputId) return;
+    if (!activeAudioOutputId || headphonePhoneMic) return;
     const remoteEl = (swapped ? pipVideoRef.current : mainVideoRef.current) as SinkCapableVideo | null;
     if (remoteEl && typeof remoteEl.setSinkId === 'function') {
       void remoteEl.setSinkId(activeAudioOutputId).catch(() => {});
     }
-  }, [activeAudioOutputId, swapped, hasRemote]);
+  }, [activeAudioOutputId, swapped, hasRemote, headphonePhoneMic]);
 
   const handleVideoAreaTap = () => {
     if (cameraSheetOpen || settingsSheetOpen) {
@@ -391,7 +471,7 @@ export function CallScreen({
   const handleSelectAudio = async (deviceId: string) => {
     if (!engineRef.current) return;
     try {
-      await engineRef.current.switchMicrophone(deviceId, rawAudio);
+      await engineRef.current.switchMicrophone(deviceId, headphonePhoneMic);
       setActiveAudioDeviceId(engineRef.current.getActiveAudioDeviceId());
     } catch {
       // Ignore
@@ -417,11 +497,10 @@ export function CallScreen({
     }
   };
 
-  const handleToggleRawAudio = async () => {
-    const next = !rawAudio;
-    setRawAudio(next);
+  const handleToggleHeadphonePhoneMic = async () => {
+    const next = !headphonePhoneMic;
+    onChangeHeadphonePhoneMic(next);
     if (!engineRef.current) return;
-    // When turning ON "Headphone + Phone Mic", automatically switch off Bluetooth mic if a phone mic is available
     const preferredPhoneMic = next ? findBuiltInPhoneMic(audioDevices) : undefined;
     const targetMicId = preferredPhoneMic?.deviceId || activeAudioDeviceId;
     if (targetMicId) {
@@ -456,20 +535,20 @@ export function CallScreen({
   };
 
   return (
-    <div className="fixed inset-0 flex flex-col landscape:flex-row bg-black overflow-hidden">
-      {/* Video Pane (100% fullscreen when chat closed, 50% split when chat open) */}
+    <div className="fixed inset-0 h-[100dvh] w-[100dvw] flex flex-col landscape:flex-row bg-black overflow-hidden">
+      {/* Video Pane (100% edge-to-edge fullscreen when chat closed, 50% split when chat open) */}
       <div
         className={`relative overflow-hidden bg-black touch-manipulation transition-all duration-300 ${
           chatOpen ? 'h-1/2 w-full landscape:h-full landscape:w-1/2' : 'h-full w-full'
         }`}
         onClick={handleVideoAreaTap}
       >
-        {/* Main Video */}
+        {/* Main Video (muted when Web Audio A2DP player handles remote sound) */}
         <video
           ref={mainVideoRef}
           autoPlay
           playsInline
-          muted={mainIsLocal}
+          muted={mainIsLocal || headphonePhoneMic}
           className={`h-full w-full transition-all duration-200 ${
             videoFit === 'cover' ? 'object-cover' : 'object-contain'
           } ${mainIsLocal && mirrorLocal ? '-scale-x-100' : ''}`}
@@ -519,6 +598,21 @@ export function CallScreen({
           </div>
         )}
 
+        {/* Quick 1-tap Re-Enter Immersive Fullscreen button (only visible when HUD is open & NOT yet fullscreen) */}
+        {controlsVisible && fullscreenSupported && !isFullscreen && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleToggleFullscreen();
+            }}
+            aria-label={t.fullscreenEnter}
+            className="absolute left-3 top-4 z-30 safe-top flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-zinc-950/65 text-white shadow-lg backdrop-blur-xl transition active:scale-90 hover:bg-zinc-900/80"
+          >
+            <Maximize className="h-4 w-4" />
+          </button>
+        )}
+
         {/* PiP Thumbnail */}
         {pipStream && (
           <div
@@ -539,7 +633,7 @@ export function CallScreen({
               ref={pipVideoRef}
               autoPlay
               playsInline
-              muted={pipIsLocal}
+              muted={pipIsLocal || headphonePhoneMic}
               className={`h-full w-full object-cover ${
                 pipIsLocal && mirrorLocal ? '-scale-x-100' : ''
               }`}
@@ -555,7 +649,7 @@ export function CallScreen({
         {/* Optional Live Quality Stats Overlay */}
         {showStats && stats && (
           <div
-            className="absolute left-3 top-4 z-20 safe-top rounded-2xl border border-white/15 bg-zinc-950/75 px-3 py-2 text-[11px] font-mono text-zinc-200 backdrop-blur-xl"
+            className="absolute left-3 top-16 z-20 safe-top rounded-2xl border border-white/15 bg-zinc-950/75 px-3 py-2 text-[11px] font-mono text-zinc-200 backdrop-blur-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div>
@@ -721,8 +815,10 @@ export function CallScreen({
         quality={quality}
         videoFit={videoFit}
         mirrorFlipped={mirrorFlipped}
+        fullscreenSupported={fullscreenSupported}
+        isFullscreen={isFullscreen}
         showStats={showStats}
-        rawAudio={rawAudio}
+        rawAudio={headphonePhoneMic}
         audioDevices={audioDevices}
         activeAudioDeviceId={activeAudioDeviceId}
         audioOutputDevices={audioOutputDevices}
@@ -735,8 +831,9 @@ export function CallScreen({
         onChangeQuality={(q) => void handleChangeQuality(q)}
         onChangeVideoFit={setVideoFit}
         onToggleMirror={handleToggleMirror}
+        onToggleFullscreen={() => void handleToggleFullscreen()}
         onToggleStats={() => setShowStats((s) => !s)}
-        onToggleRawAudio={() => void handleToggleRawAudio()}
+        onToggleRawAudio={() => void handleToggleHeadphonePhoneMic()}
         onSelectAudioDevice={(id) => void handleSelectAudio(id)}
         onSelectAudioOutput={(id) => void handleSelectAudioOutput(id)}
         onPromptSystemSpeaker={() => void handlePromptSystemSpeaker()}

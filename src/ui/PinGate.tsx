@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { Bell, BellOff, BellRing, Delete, Lock, Moon, Sun, Video } from 'lucide-react';
+import { Bell, BellOff, BellRing, Delete, Headphones, Lock, Moon, Sun, Video } from 'lucide-react';
 import { getAppEnv } from '../config/env';
+import { enterImmersiveFullscreen } from '../domain/fullscreen';
 import { normalizeRoomName, verifyPin } from '../domain/roomAuth';
 import type { Language, ThemeMode, Translations } from '../i18n/translations';
 import {
@@ -14,6 +15,8 @@ interface PinGateProps {
   onChangeLanguage: (lang: Language) => void;
   theme: ThemeMode;
   onChangeTheme: (theme: ThemeMode) => void;
+  headphonePhoneMic: boolean;
+  onToggleHeadphonePhoneMic: () => void;
   t: Translations;
   onAuthenticated: (roomName: string, pin: string) => void;
 }
@@ -23,6 +26,8 @@ export function PinGate({
   onChangeLanguage,
   theme,
   onChangeTheme,
+  headphonePhoneMic,
+  onToggleHeadphonePhoneMic,
   t,
   onAuthenticated,
 }: PinGateProps) {
@@ -38,6 +43,12 @@ export function PinGate({
     setNotifStatus(res);
   };
 
+  const enterCall = (validPin: string) => {
+    // Request Android/Desktop immersive fullscreen synchronously inside user gesture
+    void enterImmersiveFullscreen();
+    onAuthenticated(normalizeRoomName(roomName), validPin.trim());
+  };
+
   const submit = (candidatePin: string) => {
     if (!verifyPin(candidatePin, env.roomPin)) {
       setError(t.wrongPin);
@@ -45,7 +56,7 @@ export function PinGate({
       return;
     }
     setError(null);
-    onAuthenticated(normalizeRoomName(roomName), candidatePin.trim());
+    enterCall(candidatePin);
   };
 
   const handleFormSubmit = (e: FormEvent) => {
@@ -57,12 +68,12 @@ export function PinGate({
     setError(null);
     const next = (pin + digit).slice(0, 8);
     setPin(next);
-    if (next.length === env.roomPin.length) {
+    if (next.length === env.roomPin.length && verifyPin(next, env.roomPin)) {
+      // Trigger fullscreen immediately inside the trusted button tap!
+      void enterImmersiveFullscreen();
       window.setTimeout(() => {
-        if (verifyPin(next, env.roomPin)) {
-          onAuthenticated(normalizeRoomName(roomName), next);
-        }
-      }, 90);
+        onAuthenticated(normalizeRoomName(roomName), next);
+      }, 60);
     }
   };
 
@@ -163,7 +174,7 @@ export function PinGate({
           <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t.subtitle}</p>
         </div>
 
-        <form onSubmit={handleFormSubmit} className="mt-6 space-y-4">
+        <form onSubmit={handleFormSubmit} className="mt-5 space-y-3.5">
           <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
             <span className="inline-flex items-center gap-1.5">
               <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -191,6 +202,31 @@ export function PinGate({
             />
           )}
 
+          {/* Pre-call Headphone (A2DP Media) + Phone Mic Mode Toggle */}
+          <button
+            type="button"
+            onClick={onToggleHeadphonePhoneMic}
+            className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-2 text-left text-xs transition ${
+              headphonePhoneMic
+                ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                : 'border-zinc-200 dark:border-white/10 bg-zinc-100/70 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+            }`}
+          >
+            <span className="flex items-center gap-2 font-medium truncate pr-2">
+              <Headphones className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span className="truncate">{t.headphoneMicTitle}</span>
+            </span>
+            <span
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                headphonePhoneMic
+                  ? 'bg-emerald-500 text-zinc-950'
+                  : 'bg-zinc-200 dark:bg-white/10 text-zinc-600 dark:text-zinc-400'
+              }`}
+            >
+              {headphonePhoneMic ? t.rawAudioOn : t.echoCancelOn}
+            </span>
+          </button>
+
           {/* PIN Input */}
           <div>
             <input
@@ -216,13 +252,13 @@ export function PinGate({
           </div>
 
           {/* Touch Keypad */}
-          <div className="grid grid-cols-3 gap-2.5 pt-1">
+          <div className="grid grid-cols-3 gap-2.5 pt-0.5">
             {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
               <button
                 key={d}
                 type="button"
                 onClick={() => appendDigit(d)}
-                className="h-12 rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/80 dark:bg-white/5 text-lg font-medium text-zinc-900 dark:text-white transition active:scale-95 active:bg-zinc-200 dark:active:bg-white/15 hover:bg-zinc-200/70 dark:hover:bg-white/10"
+                className="h-11 rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/80 dark:bg-white/5 text-lg font-medium text-zinc-900 dark:text-white transition active:scale-95 active:bg-zinc-200 dark:active:bg-white/15 hover:bg-zinc-200/70 dark:hover:bg-white/10"
               >
                 {d}
               </button>
@@ -230,14 +266,14 @@ export function PinGate({
             <button
               type="button"
               onClick={() => setPin('')}
-              className="h-12 rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/80 dark:bg-white/5 text-xs font-medium text-zinc-500 dark:text-zinc-400 transition active:scale-95 hover:bg-zinc-200/70 dark:hover:bg-white/10"
+              className="h-11 rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/80 dark:bg-white/5 text-xs font-medium text-zinc-500 dark:text-zinc-400 transition active:scale-95 hover:bg-zinc-200/70 dark:hover:bg-white/10"
             >
               {t.clear}
             </button>
             <button
               type="button"
               onClick={() => appendDigit('0')}
-              className="h-12 rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/80 dark:bg-white/5 text-lg font-medium text-zinc-900 dark:text-white transition active:scale-95 active:bg-zinc-200 dark:active:bg-white/15 hover:bg-zinc-200/70 dark:hover:bg-white/10"
+              className="h-11 rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/80 dark:bg-white/5 text-lg font-medium text-zinc-900 dark:text-white transition active:scale-95 active:bg-zinc-200 dark:active:bg-white/15 hover:bg-zinc-200/70 dark:hover:bg-white/10"
             >
               0
             </button>
@@ -245,7 +281,7 @@ export function PinGate({
               type="button"
               onClick={removeDigit}
               aria-label={t.deleteDigit}
-              className="flex h-12 items-center justify-center rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/80 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 transition active:scale-95 hover:bg-zinc-200/70 dark:hover:bg-white/10"
+              className="flex h-11 items-center justify-center rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/80 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 transition active:scale-95 hover:bg-zinc-200/70 dark:hover:bg-white/10"
             >
               <Delete className="h-5 w-5" />
             </button>
@@ -261,7 +297,7 @@ export function PinGate({
         </form>
 
         <p className="mt-4 text-center text-[11px] font-mono text-zinc-400 dark:text-zinc-500">
-          {typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v1.5.0'}
+          {typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v1.6.0'}
         </p>
       </div>
     </div>

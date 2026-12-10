@@ -126,7 +126,11 @@ export function buildVideoConstraints(
 
 export interface AudioConstraintOptions {
   deviceId?: string;
-  /** Disables echoCancellation to keep Bluetooth A2DP stereo output while using phone mic, keeping voice clarity on */
+  /**
+   * Disables ALL hardware voice-communication DSP (AEC/NS/AGC) so Android Chrome
+   * stays out of MODE_IN_COMMUNICATION (HFP/SCO) and lets Bluetooth headphones
+   * stay on A2DP Media Audio while capturing from the built-in phone mic.
+   */
   headphonePhoneMicMode?: boolean;
 }
 
@@ -140,13 +144,20 @@ export function buildAudioConstraints(
       : deviceIdOrOptions;
 
   const hpMode = Boolean(opts.headphonePhoneMicMode);
-  const constraints: MediaTrackConstraints = {
+  const constraints: MediaTrackConstraints & Record<string, unknown> = {
     echoCancellation: !hpMode,
-    noiseSuppression: true,
-    autoGainControl: true,
+    noiseSuppression: !hpMode,
+    autoGainControl: !hpMode,
     sampleRate: { ideal: 48000 },
     channelCount: { ideal: 1 },
   };
+  if (hpMode) {
+    // Legacy Chromium Android hints to guarantee AudioSource.MIC (not VOICE_COMMUNICATION)
+    constraints.googEchoCancellation = false;
+    constraints.googAutoGainControl = false;
+    constraints.googNoiseSuppression = false;
+    constraints.googHighpassFilter = false;
+  }
   if (opts.deviceId) {
     constraints.deviceId = { exact: opts.deviceId };
   }

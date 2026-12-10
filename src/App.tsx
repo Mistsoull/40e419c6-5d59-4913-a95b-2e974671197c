@@ -10,7 +10,15 @@ interface SessionState {
 
 export function App() {
   const [session, setSession] = useState<SessionState | null>(null);
-  const { language, setLanguage, theme, setTheme, t } = usePreferences();
+  const {
+    language,
+    setLanguage,
+    theme,
+    setTheme,
+    headphonePhoneMic,
+    setHeadphonePhoneMic,
+    t,
+  } = usePreferences();
 
   if (!session) {
     return (
@@ -19,6 +27,8 @@ export function App() {
         onChangeLanguage={setLanguage}
         theme={theme}
         onChangeTheme={setTheme}
+        headphonePhoneMic={headphonePhoneMic}
+        onToggleHeadphonePhoneMic={() => setHeadphonePhoneMic((v) => !v)}
         t={t}
         onAuthenticated={(roomName, pin) => {
           setSession({ roomName, pin });
@@ -35,6 +45,8 @@ export function App() {
       onChangeLanguage={setLanguage}
       theme={theme}
       onChangeTheme={setTheme}
+      headphonePhoneMic={headphonePhoneMic}
+      onChangeHeadphonePhoneMic={setHeadphonePhoneMic}
       t={t}
       onExit={() => setSession(null)}
     />

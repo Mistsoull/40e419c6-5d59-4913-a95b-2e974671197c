@@ -242,14 +242,16 @@ export class WebRtcCallEngine {
       }
     }
 
-    // Keep iOS Safari PWA audio session active for calls & background PiP
-    try {
-      const nav = navigator as Navigator & { audioSession?: { type: string } };
-      if (nav.audioSession) {
-        nav.audioSession.type = 'play-and-record';
+    // On iOS Safari PWA keep play-and-record active; skip if headphone media-playback mode is active
+    if (!this.highFidelityRawAudio) {
+      try {
+        const nav = navigator as Navigator & { audioSession?: { type: string } };
+        if (nav.audioSession) {
+          nav.audioSession.type = 'play-and-record';
+        }
+      } catch {
+        // Ignore if AudioSession API is unsupported
       }
-    } catch {
-      // Ignore if AudioSession API is unsupported
     }
 
     // Apply preferred hardware codecs on video transceiver
@@ -262,13 +264,13 @@ export class WebRtcCallEngine {
       const [stream] = event.streams;
       if (stream) {
         this.remoteStream = stream;
-        this.listeners.onRemoteStream(stream);
+        this.listeners.onRemoteStream(new MediaStream(stream.getTracks()));
       } else {
         if (!this.remoteStream) {
           this.remoteStream = new MediaStream();
         }
         this.remoteStream.addTrack(event.track);
-        this.listeners.onRemoteStream(this.remoteStream);
+        this.listeners.onRemoteStream(new MediaStream(this.remoteStream.getTracks()));
       }
     };
 
