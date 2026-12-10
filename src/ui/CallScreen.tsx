@@ -105,6 +105,13 @@ export function CallScreen({
   const [cameraOff, setCameraOff] = useState(false);
   const [quality, setQuality] = useState<VideoQualityId>(DEFAULT_QUALITY_PROFILE);
   const [videoFit, setVideoFit] = useState<'cover' | 'contain'>('cover');
+  const [mirrorFlipped, setMirrorFlipped] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('duo-call:mirror-flip') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [showStats, setShowStats] = useState(false);
   const [rawAudio, setRawAudio] = useState(false);
   const [switchingDeviceId, setSwitchingDeviceId] = useState<string | null>(null);
@@ -261,7 +268,20 @@ export function CallScreen({
     () => videoDevices.find((d) => d.deviceId === activeVideoDeviceId),
     [videoDevices, activeVideoDeviceId],
   );
-  const mirrorLocal = shouldMirrorCamera(activeVideoDevice);
+  const autoMirror = shouldMirrorCamera(activeVideoDevice);
+  const mirrorLocal = mirrorFlipped ? !autoMirror : autoMirror;
+
+  const handleToggleMirror = () => {
+    setMirrorFlipped((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('duo-call:mirror-flip', next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const hasRemote = Boolean(remoteStream);
   const mainStream = hasRemote ? (swapped ? localStream : remoteStream) : localStream;
@@ -700,6 +720,7 @@ export function CallScreen({
         open={settingsSheetOpen}
         quality={quality}
         videoFit={videoFit}
+        mirrorFlipped={mirrorFlipped}
         showStats={showStats}
         rawAudio={rawAudio}
         audioDevices={audioDevices}
@@ -713,6 +734,7 @@ export function CallScreen({
         t={t}
         onChangeQuality={(q) => void handleChangeQuality(q)}
         onChangeVideoFit={setVideoFit}
+        onToggleMirror={handleToggleMirror}
         onToggleStats={() => setShowStats((s) => !s)}
         onToggleRawAudio={() => void handleToggleRawAudio()}
         onSelectAudioDevice={(id) => void handleSelectAudio(id)}

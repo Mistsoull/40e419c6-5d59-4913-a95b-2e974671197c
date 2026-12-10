@@ -14,28 +14,32 @@ export interface AudioDeviceOption {
 }
 
 const FRONT_PATTERNS = [
-  /\bfront\b/i,
+  /front/i,
+  /vorder/i,
   /\buser\b/i,
-  /\bselfie\b/i,
-  /\bfacetime\b/i,
+  /selfie/i,
+  /facetime/i,
   /\bön\b/i,
-  /\btruedepth\b/i,
-  /\bdesk view\b/i,
-  /\bintegrated\b/i,
-  /\bwebcam\b/i,
+  /truedepth/i,
+  /desk view/i,
+  /integrated/i,
+  /webcam/i,
 ];
 
 const BACK_PATTERNS = [
-  /\bback\b/i,
-  /\brear\b/i,
-  /\benvironment\b/i,
-  /\barka\b/i,
+  /back/i,
+  /rear/i,
+  /rück/i,
+  /hauptkamera/i,
+  /environment/i,
+  /arka/i,
   /\bworld\b/i,
-  /\btriple\b/i,
+  /triple/i,
   /\bdual\b/i,
-  /\btelephoto\b/i,
-  /\bultra\s*wide\b/i,
-  /\bmacro\b/i,
+  /telephoto|teleobjektiv/i,
+  /ultra\s*wide|ultraweit/i,
+  /weitwinkel/i,
+  /macro|makro/i,
 ];
 
 const EXTERNAL_PATTERNS = [
@@ -62,11 +66,11 @@ function detectCameraGroup(label: string): CameraGroup {
 }
 
 function detectLensBadge(label: string, group: CameraGroup): string {
-  if (/ultra\s*wide|0\.5x/i.test(label)) return 'Ultra Geniş';
-  if (/telephoto|tele|3x|5x|2x/i.test(label)) return 'Telefoto';
-  if (/triple/i.test(label)) return 'Üçlü Lens';
-  if (/dual/i.test(label)) return 'Çift Lens';
-  if (/wide/i.test(label)) return 'Geniş';
+  if (/ultra\s*wide|ultraweit|0\.5x/i.test(label)) return 'Ultra Geniş';
+  if (/telephoto|teleobjektiv|tele|3x|5x|2x/i.test(label)) return 'Telefoto';
+  if (/triple|dreifach/i.test(label)) return 'Üçlü Lens';
+  if (/dual|zweifach/i.test(label)) return 'Çift Lens';
+  if (/wide|weitwinkel/i.test(label)) return 'Geniş';
   if (/desk view/i.test(label)) return 'Masa Görünümü';
   if (/camo/i.test(label)) return 'Camo';
   if (/obs|virtual/i.test(label)) return 'Sanal';

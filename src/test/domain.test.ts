@@ -139,6 +139,14 @@ describe('mediaDevices', () => {
       { deviceId: 'phone', displayName: 'Speakerphone' },
     ]);
     expect(builtIn?.deviceId).toBe('phone');
+
+    const germanCams = categorizeVideoDevices([
+      { deviceId: 'de-1', kind: 'videoinput', label: 'Frontkamera' },
+      { deviceId: 'de-2', kind: 'videoinput', label: 'Rückkamera Ultraweitwinkel' },
+    ]);
+    expect(germanCams.find((d) => d.deviceId === 'de-1')?.group).toBe('front');
+    expect(germanCams.find((d) => d.deviceId === 'de-2')?.group).toBe('back');
+    expect(shouldMirrorCamera(germanCams.find((d) => d.deviceId === 'de-1'))).toBe(true);
   });
 });
 

@@ -4,6 +4,7 @@ import {
   BellOff,
   BellRing,
   Check,
+  FlipHorizontal2,
   Globe,
   Maximize2,
   Mic,
@@ -23,6 +24,7 @@ interface QualitySettingsSheetProps {
   open: boolean;
   quality: VideoQualityId;
   videoFit: 'cover' | 'contain';
+  mirrorFlipped: boolean;
   showStats: boolean;
   rawAudio: boolean;
   audioDevices: AudioDeviceOption[];
@@ -36,6 +38,7 @@ interface QualitySettingsSheetProps {
   t: Translations;
   onChangeQuality: (q: VideoQualityId) => void;
   onChangeVideoFit: (fit: 'cover' | 'contain') => void;
+  onToggleMirror: () => void;
   onToggleStats: () => void;
   onToggleRawAudio: () => void;
   onSelectAudioDevice: (deviceId: string) => void;
@@ -51,6 +54,7 @@ export function QualitySettingsSheet({
   open,
   quality,
   videoFit,
+  mirrorFlipped,
   showStats,
   rawAudio,
   audioDevices,
@@ -64,6 +68,7 @@ export function QualitySettingsSheet({
   t,
   onChangeQuality,
   onChangeVideoFit,
+  onToggleMirror,
   onToggleStats,
   onToggleRawAudio,
   onSelectAudioDevice,
@@ -236,36 +241,62 @@ export function QualitySettingsSheet({
             </div>
           </section>
 
-          {/* Screen Fit & Stats */}
-          <section className="grid grid-cols-2 gap-2">
+          {/* Screen Fit, Mirror Self View & Stats */}
+          <section className="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => onChangeVideoFit(videoFit === 'cover' ? 'contain' : 'cover')}
+                className="flex items-center justify-center gap-2 rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-100/80 dark:bg-white/5 px-3 py-2.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10"
+              >
+                {videoFit === 'cover' ? (
+                  <>
+                    <Minimize2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>{t.fitContain}</span>
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>{t.fitCover}</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={onToggleStats}
+                className={`flex items-center justify-center gap-2 rounded-2xl border px-3 py-2.5 text-xs font-medium transition ${
+                  showStats
+                    ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    : 'border-zinc-200 dark:border-white/10 bg-zinc-100/80 dark:bg-white/5 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                }`}
+              >
+                <Activity className="h-4 w-4" />
+                <span>{t.liveStats}</span>
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => onChangeVideoFit(videoFit === 'cover' ? 'contain' : 'cover')}
-              className="flex items-center justify-center gap-2 rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-100/80 dark:bg-white/5 px-3 py-2.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10"
-            >
-              {videoFit === 'cover' ? (
-                <>
-                  <Minimize2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>{t.fitContain}</span>
-                </>
-              ) : (
-                <>
-                  <Maximize2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>{t.fitCover}</span>
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={onToggleStats}
-              className={`flex items-center justify-center gap-2 rounded-2xl border px-3 py-2.5 text-xs font-medium transition ${
-                showStats
+              onClick={onToggleMirror}
+              className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-2.5 text-xs font-medium transition ${
+                mirrorFlipped
                   ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                   : 'border-zinc-200 dark:border-white/10 bg-zinc-100/80 dark:bg-white/5 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
               }`}
             >
-              <Activity className="h-4 w-4" />
-              <span>{t.liveStats}</span>
+              <span className="flex items-center gap-2">
+                <FlipHorizontal2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <span>{t.mirrorSelfView}</span>
+              </span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  mirrorFlipped
+                    ? 'bg-emerald-500 text-zinc-950'
+                    : 'bg-zinc-200 dark:bg-white/10 text-zinc-600 dark:text-zinc-400'
+                }`}
+              >
+                {mirrorFlipped ? t.rawAudioOn : t.echoCancelOn}
+              </span>
             </button>
           </section>
 

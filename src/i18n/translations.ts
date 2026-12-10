@@ -69,6 +69,7 @@ export interface Translations {
   qualityLabels: Record<VideoQualityId, { label: string; description: string }>;
   fitContain: string;
   fitCover: string;
+  mirrorSelfView: string;
   liveStats: string;
   microphoneInputSection: string;
   speakerOutputSection: string;
@@ -172,6 +173,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     fitContain: 'Sığdır (Kırpmasız)',
     fitCover: 'Tam Ekran Doldur',
+    mirrorSelfView: 'Kendi Görüntümü Ters Çevir',
     liveStats: 'Canlı Kalite Bilgisi',
     microphoneInputSection: 'Mikrofon (Giriş)',
     speakerOutputSection: 'Hoparlör (Çıkış)',
@@ -276,6 +278,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     fitContain: 'Einpassen (ohne Beschnitt)',
     fitCover: 'Vollbild füllen',
+    mirrorSelfView: 'Eigenes Bild spiegeln',
     liveStats: 'Live-Qualitätsdaten',
     microphoneInputSection: 'Mikrofon (Eingang)',
     speakerOutputSection: 'Lautsprecher (Ausgang)',
