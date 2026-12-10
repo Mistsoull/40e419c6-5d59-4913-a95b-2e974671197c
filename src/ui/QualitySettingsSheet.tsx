@@ -41,7 +41,7 @@ export function QualitySettingsSheet({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-sm"
       onClick={(e) => {
         e.stopPropagation();
         onClose();

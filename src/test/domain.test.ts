@@ -13,6 +13,7 @@ import {
 } from '../domain/videoQuality';
 import { categorizeVideoDevices, shouldMirrorCamera } from '../domain/mediaDevices';
 import { buildRtcConfiguration } from '../domain/iceConfig';
+import { appendChatMessage, sanitizeChatText, type ChatMessage } from '../domain/chat';
 
 describe('roomAuth', () => {
   it('verifies PIN strictly and normalizes room names', () => {
@@ -127,5 +128,24 @@ describe('iceConfig', () => {
       turnCredential: 'pass',
     });
     expect(withTurn.iceServers?.length).toBe((stunOnly.iceServers?.length || 0) + 1);
+  });
+});
+
+describe('chat', () => {
+  it('sanitizes text, deduplicates by id, and caps history length', () => {
+    expect(sanitizeChatText('  merhaba\r\ndünya  ')).toBe('merhaba\ndünya');
+    expect(sanitizeChatText('   ')).toBe('');
+
+    const m1: ChatMessage = { id: '1', sender: 'self', text: 'selam', sentAt: 100 };
+    const m2: ChatMessage = { id: '2', sender: 'remote', text: 'naber', sentAt: 200 };
+    const m3: ChatMessage = { id: '3', sender: 'self', text: 'iyi', sentAt: 300 };
+
+    let list: ChatMessage[] = [];
+    list = appendChatMessage(list, m1, 2);
+    list = appendChatMessage(list, m1, 2); // duplicate ignored
+    expect(list).toHaveLength(1);
+    list = appendChatMessage(list, m2, 2);
+    list = appendChatMessage(list, m3, 2);
+    expect(list.map((m) => m.id)).toEqual(['2', '3']);
   });
 });

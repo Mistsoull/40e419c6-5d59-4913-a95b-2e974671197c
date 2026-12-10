@@ -1,4 +1,5 @@
 import { buildRtcConfiguration } from '../domain/iceConfig';
+import type { ChatMessage } from '../domain/chat';
 import {
   applySenderQualityParameters,
   buildAudioConstraints,
@@ -44,6 +45,7 @@ export interface WebRtcEngineListeners {
   onStateChange: (state: CallConnectionState, message?: string) => void;
   onSignalingMode: (mode: 'supabase' | 'local') => void;
   onStats: (stats: CallStatsSnapshot | null) => void;
+  onChatMessage: (message: ChatMessage) => void;
 }
 
 export class WebRtcCallEngine {
@@ -328,6 +330,16 @@ export class WebRtcCallEngine {
   }
 
   private async handleSignal(envelope: SignalEnvelope): Promise<void> {
+    if (envelope.payload.type === 'chat') {
+      this.listeners.onChatMessage({
+        id: envelope.payload.id,
+        sender: 'remote',
+        text: envelope.payload.text,
+        sentAt: envelope.payload.sentAt,
+      });
+      return;
+    }
+
     if (!this.pc && envelope.payload.type !== 'bye') {
       this.remotePeerId = envelope.from;
       this.polite = isPolitePeer(this.clientId, envelope.from);
@@ -464,21 +476,87 @@ export class WebRtcCallEngine {
     }
   }
 
+  async sendChatMessage(text: string): Promise<ChatMessage | null> {
+    const trimmed = text.trim();
+    if (!trimmed || !this.signaling) return null;
+    const msg: ChatMessage = {
+      id:
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      sender: 'self',
+      text: trimmed,
+      sentAt: Date.now(),
+    };
+    await this.signaling.send({
+      type: 'chat',
+      id: msg.id,
+      text: msg.text,
+      sentAt: msg.sentAt,
+    });
+    return msg;
+  }
+
   /**
    * Seamlessly switches camera / lens without dropping the WebRTC connection.
+   * Stops existing video track FIRST because iOS Safari, Android Chrome, and many
+   * desktop camera drivers reject opening a second camera while the first is still locked.
    */
   async switchCamera(deviceId: string): Promise<void> {
+    const previousDeviceId = this.activeVideoDeviceId;
+    const oldVideoTracks = this.localStream ? this.localStream.getVideoTracks() : [];
+    const audioTracks = this.localStream ? this.localStream.getAudioTracks() : [];
+
+    // Release hardware camera lock before opening the new lens/device
+    for (const old of oldVideoTracks) {
+      old.stop();
+    }
+
+    const acquireForDevice = async (targetId: string): Promise<MediaStream> => {
+      const attempts: MediaTrackConstraints[] = [
+        buildVideoConstraints(this.qualityProfile, targetId),
+        buildVideoConstraints('fhd30', targetId),
+        { deviceId: { exact: targetId } },
+        { deviceId: { ideal: targetId } },
+      ];
+      let lastError: unknown;
+      for (const videoConstraint of attempts) {
+        try {
+          return await navigator.mediaDevices.getUserMedia({
+            video: videoConstraint,
+            audio: false,
+          });
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      throw lastError ?? new Error('Seçilen kamera açılamadı.');
+    };
+
     let newVideoStream: MediaStream;
     try {
-      newVideoStream = await navigator.mediaDevices.getUserMedia({
-        video: buildVideoConstraints(this.qualityProfile, deviceId),
-        audio: false,
-      });
-    } catch {
-      newVideoStream = await navigator.mediaDevices.getUserMedia({
-        video: { deviceId: { exact: deviceId } },
-        audio: false,
-      });
+      newVideoStream = await acquireForDevice(deviceId);
+    } catch (primaryErr) {
+      // Recover previous camera so the user is never stuck with a black screen
+      if (previousDeviceId && previousDeviceId !== deviceId) {
+        try {
+          const recovered = await acquireForDevice(previousDeviceId);
+          const recTrack = recovered.getVideoTracks()[0];
+          if (recTrack) {
+            recTrack.enabled = !this.cameraOff;
+            if (this.pc) {
+              const videoSender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
+              if (videoSender) await videoSender.replaceTrack(recTrack);
+            }
+            const restoredStream = new MediaStream([...audioTracks, recTrack]);
+            this.localStream = restoredStream;
+            this.listeners.onLocalStream(restoredStream);
+          }
+        } catch {
+          // ignore recovery error
+        }
+      }
+      throw primaryErr;
     }
 
     const newTrack = newVideoStream.getVideoTracks()[0];
@@ -491,20 +569,18 @@ export class WebRtcCallEngine {
     }
 
     if (this.pc) {
-      const videoSender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
+      const videoSender =
+        this.pc.getSenders().find((s) => s.track?.kind === 'video') ||
+        this.pc.getTransceivers().find((t) => t.receiver.track?.kind === 'video')?.sender;
       if (videoSender) {
         await videoSender.replaceTrack(newTrack);
         await applySenderQualityParameters(videoSender, this.qualityProfile);
+      } else {
+        this.pc.addTrack(newTrack, new MediaStream([...audioTracks, newTrack]));
       }
     }
 
-    // Replace track inside localStream so local preview updates cleanly
-    const oldTracks = this.localStream ? this.localStream.getVideoTracks() : [];
-    const audioTracks = this.localStream ? this.localStream.getAudioTracks() : [];
     const updatedStream = new MediaStream([...audioTracks, newTrack]);
-    for (const old of oldTracks) {
-      old.stop();
-    }
     this.localStream = updatedStream;
     this.listeners.onLocalStream(updatedStream);
   }

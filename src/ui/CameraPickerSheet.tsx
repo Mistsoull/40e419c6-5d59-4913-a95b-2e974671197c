@@ -1,11 +1,12 @@
-import { Camera, Check, RefreshCw, X } from 'lucide-react';
+import { AlertCircle, Camera, Check, Loader2, RefreshCw, X } from 'lucide-react';
 import type { CameraGroup, VideoDeviceOption } from '../domain/mediaDevices';
 
 interface CameraPickerSheetProps {
   open: boolean;
   devices: VideoDeviceOption[];
   activeDeviceId?: string;
-  switching: boolean;
+  switchingDeviceId: string | null;
+  errorMessage: string | null;
   onSelect: (deviceId: string) => void;
   onRefresh: () => void;
   onClose: () => void;
@@ -23,16 +24,19 @@ export function CameraPickerSheet({
   open,
   devices,
   activeDeviceId,
-  switching,
+  switchingDeviceId,
+  errorMessage,
   onSelect,
   onRefresh,
   onClose,
 }: CameraPickerSheetProps) {
   if (!open) return null;
 
+  const isBusy = switchingDeviceId !== null;
+
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-sm"
       onClick={(e) => {
         e.stopPropagation();
         onClose();
@@ -53,8 +57,9 @@ export function CameraPickerSheet({
             <button
               type="button"
               onClick={onRefresh}
+              disabled={isBusy}
               aria-label="Kameraları yenile"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/8 text-zinc-300 hover:bg-white/15"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/8 text-zinc-300 hover:bg-white/15 disabled:opacity-40"
             >
               <RefreshCw className="h-4 w-4" />
             </button>
@@ -68,6 +73,16 @@ export function CameraPickerSheet({
             </button>
           </div>
         </div>
+
+        {errorMessage && (
+          <div
+            role="alert"
+            className="mb-3 flex items-start gap-2 rounded-2xl border border-rose-500/30 bg-rose-500/15 px-3 py-2.5 text-xs text-rose-200"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
 
         <div className="overflow-y-auto space-y-4 pr-1">
           {devices.length === 0 ? (
@@ -86,13 +101,14 @@ export function CameraPickerSheet({
                   <div className="space-y-1.5">
                     {items.map((dev) => {
                       const isActive = dev.deviceId === activeDeviceId;
+                      const isSwitchingThis = switchingDeviceId === dev.deviceId;
                       return (
                         <button
                           key={dev.deviceId}
                           type="button"
-                          disabled={switching}
+                          disabled={isBusy}
                           onClick={() => onSelect(dev.deviceId)}
-                          className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition active:scale-[0.99] ${
+                          className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition active:scale-[0.99] disabled:opacity-60 ${
                             isActive
                               ? 'border-emerald-500/60 bg-emerald-500/15 text-white'
                               : 'border-white/8 bg-white/5 text-zinc-200 hover:bg-white/10'
@@ -104,11 +120,13 @@ export function CameraPickerSheet({
                               {dev.badge}
                             </span>
                           </div>
-                          {isActive && (
+                          {isSwitchingThis ? (
+                            <Loader2 className="h-5 w-5 shrink-0 animate-spin text-emerald-400" />
+                          ) : isActive ? (
                             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-zinc-950">
                               <Check className="h-3.5 w-3.5 stroke-[3]" />
                             </span>
-                          )}
+                          ) : null}
                         </button>
                       );
                     })}

@@ -6,6 +6,7 @@ export type SignalPayload =
   | { type: 'description'; description: RTCSessionDescriptionInit }
   | { type: 'candidate'; candidate: RTCIceCandidateInit }
   | { type: 'renegotiate' }
+  | { type: 'chat'; id: string; text: string; sentAt: number }
   | { type: 'bye' };
 
 export interface SignalEnvelope {
