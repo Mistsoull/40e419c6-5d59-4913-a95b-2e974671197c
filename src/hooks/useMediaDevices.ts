@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   categorizeAudioInputs,
+  categorizeAudioOutputs,
   categorizeVideoDevices,
+  supportsAudioOutputSelection,
   type AudioDeviceOption,
   type VideoDeviceOption,
 } from '../domain/mediaDevices';
@@ -9,6 +11,8 @@ import {
 export function useMediaDevices() {
   const [videoDevices, setVideoDevices] = useState<VideoDeviceOption[]>([]);
   const [audioDevices, setAudioDevices] = useState<AudioDeviceOption[]>([]);
+  const [audioOutputDevices, setAudioOutputDevices] = useState<AudioDeviceOption[]>([]);
+  const canSelectAudioOutput = supportsAudioOutputSelection();
 
   const refreshDevices = useCallback(async () => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
@@ -18,10 +22,25 @@ export function useMediaDevices() {
       const all = await navigator.mediaDevices.enumerateDevices();
       setVideoDevices(categorizeVideoDevices(all));
       setAudioDevices(categorizeAudioInputs(all));
+      setAudioOutputDevices(categorizeAudioOutputs(all));
     } catch {
       // Ignore if mediaDevices is unavailable
     }
   }, []);
+
+  const promptBrowserSpeakerPicker = useCallback(async (): Promise<string | null> => {
+    const md = navigator.mediaDevices as MediaDevices & {
+      selectAudioOutput?: () => Promise<MediaDeviceInfo>;
+    };
+    if (typeof md?.selectAudioOutput !== 'function') return null;
+    try {
+      const selected = await md.selectAudioOutput();
+      await refreshDevices();
+      return selected.deviceId || null;
+    } catch {
+      return null;
+    }
+  }, [refreshDevices]);
 
   useEffect(() => {
     void refreshDevices();
@@ -36,5 +55,12 @@ export function useMediaDevices() {
     };
   }, [refreshDevices]);
 
-  return { videoDevices, audioDevices, refreshDevices };
+  return {
+    videoDevices,
+    audioDevices,
+    audioOutputDevices,
+    canSelectAudioOutput,
+    promptBrowserSpeakerPicker,
+    refreshDevices,
+  };
 }

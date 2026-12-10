@@ -1,10 +1,13 @@
 import { buildRtcConfiguration } from '../domain/iceConfig';
 import type { ChatMessage } from '../domain/chat';
 import {
+  applyAudioSenderQualityParameters,
   applySenderQualityParameters,
   buildAudioConstraints,
   buildVideoConstraints,
+  DEFAULT_QUALITY_PROFILE,
   prioritizeVideoCodecs,
+  tuneReceiverJitterBuffer,
   tuneSdpForHighQuality,
   VIDEO_QUALITY_PROFILES,
   type VideoQualityId,
@@ -46,6 +49,7 @@ export interface WebRtcEngineListeners {
   onSignalingMode: (mode: 'supabase' | 'local') => void;
   onStats: (stats: CallStatsSnapshot | null) => void;
   onChatMessage: (message: ChatMessage) => void;
+  onPeerJoined?: (peerId: string) => void;
 }
 
 export class WebRtcCallEngine {
@@ -62,7 +66,7 @@ export class WebRtcCallEngine {
   private isSettingRemoteAnswerPending = false;
   private pendingCandidates: RTCIceCandidateInit[] = [];
 
-  private qualityProfile: VideoQualityId = 'max';
+  private qualityProfile: VideoQualityId = DEFAULT_QUALITY_PROFILE;
   private activeVideoDeviceId: string | undefined;
   private activeAudioDeviceId: string | undefined;
   private micMuted = false;
@@ -210,6 +214,7 @@ export class WebRtcCallEngine {
 
     this.remotePeerId = other.clientId;
     this.polite = isPolitePeer(this.clientId, other.clientId);
+    this.listeners.onPeerJoined?.(other.clientId);
     this.setupPeerConnection();
     this.listeners.onStateChange('connecting', 'Bağlanıyor...');
   }
@@ -237,10 +242,23 @@ export class WebRtcCallEngine {
       }
     }
 
+    // Keep iOS Safari PWA audio session active for calls & background PiP
+    try {
+      const nav = navigator as Navigator & { audioSession?: { type: string } };
+      if (nav.audioSession) {
+        nav.audioSession.type = 'play-and-record';
+      }
+    } catch {
+      // Ignore if AudioSession API is unsupported
+    }
+
     // Apply preferred hardware codecs on video transceiver
     this.applyCodecPreferences(pc);
 
     pc.ontrack = (event) => {
+      if (event.receiver) {
+        tuneReceiverJitterBuffer(event.receiver);
+      }
       const [stream] = event.streams;
       if (stream) {
         this.remoteStream = stream;
@@ -470,7 +488,12 @@ export class WebRtcCallEngine {
 
   private async applyQualityToActiveSender(): Promise<void> {
     if (!this.pc) return;
-    const videoSender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
+    const senders = this.pc.getSenders();
+    const videoSender = senders.find((s) => s.track?.kind === 'video');
+    const audioSender = senders.find((s) => s.track?.kind === 'audio');
+    if (audioSender) {
+      await applyAudioSenderQualityParameters(audioSender);
+    }
     if (videoSender) {
       await applySenderQualityParameters(videoSender, this.qualityProfile);
     }
@@ -602,6 +625,7 @@ export class WebRtcCallEngine {
       const audioSender = this.pc.getSenders().find((s) => s.track?.kind === 'audio');
       if (audioSender) {
         await audioSender.replaceTrack(newTrack);
+        await applyAudioSenderQualityParameters(audioSender);
       }
     }
 

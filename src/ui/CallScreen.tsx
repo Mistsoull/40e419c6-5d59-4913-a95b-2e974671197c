@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MessageCircle,
   Mic,
   MicOff,
   PhoneOff,
+  PictureInPicture2,
   SlidersHorizontal,
   SwitchCamera,
   Video,
@@ -13,14 +14,24 @@ import {
 import { appendChatMessage, type ChatMessage } from '../domain/chat';
 import { deriveRoomChannelKey, generateClientId } from '../domain/roomAuth';
 import { shouldMirrorCamera } from '../domain/mediaDevices';
-import type { VideoQualityId } from '../domain/videoQuality';
+import { DEFAULT_QUALITY_PROFILE, type VideoQualityId } from '../domain/videoQuality';
 import type { Language, ThemeMode, Translations } from '../i18n/translations';
+import {
+  getNotificationStatus,
+  playJoinChime,
+  registerWebPushForRoom,
+  requestNotificationPermission,
+  showLocalOsNotification,
+  triggerRemoteJoinPush,
+  type NotificationStatus,
+} from '../services/notifications';
 import {
   WebRtcCallEngine,
   type CallConnectionState,
   type CallStatsSnapshot,
 } from '../services/webrtcEngine';
 import { useMediaDevices } from '../hooks/useMediaDevices';
+import { usePictureInPicture } from '../hooks/usePictureInPicture';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { CameraPickerSheet } from './CameraPickerSheet';
 import { ChatPanel } from './ChatPanel';
@@ -48,6 +59,10 @@ const CORNER_CLASSES: Record<PipCorner, string> = {
 
 const CORNER_CYCLE: PipCorner[] = ['top-right', 'bottom-right', 'bottom-left', 'top-left'];
 
+type SinkCapableVideo = HTMLVideoElement & {
+  setSinkId?: (sinkId: string) => Promise<void>;
+};
+
 export function CallScreen({
   roomName,
   pin,
@@ -63,6 +78,10 @@ export function CallScreen({
   const pipVideoRef = useRef<HTMLVideoElement | null>(null);
   const chatOpenRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
+  const channelKeyRef = useRef<string>('');
+  const clientIdRef = useRef<string>('');
+  const tRef = useRef<Translations>(t);
+  tRef.current = t;
 
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
@@ -84,7 +103,7 @@ export function CallScreen({
   // Media controls
   const [micMuted, setMicMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
-  const [quality, setQuality] = useState<VideoQualityId>('max');
+  const [quality, setQuality] = useState<VideoQualityId>(DEFAULT_QUALITY_PROFILE);
   const [videoFit, setVideoFit] = useState<'cover' | 'contain'>('cover');
   const [showStats, setShowStats] = useState(false);
   const [rawAudio, setRawAudio] = useState(false);
@@ -92,12 +111,24 @@ export function CallScreen({
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [activeVideoDeviceId, setActiveVideoDeviceId] = useState<string | undefined>();
   const [activeAudioDeviceId, setActiveAudioDeviceId] = useState<string | undefined>();
+  const [activeAudioOutputId, setActiveAudioOutputId] = useState<string | undefined>();
+  const [notificationStatus, setNotificationStatus] = useState<NotificationStatus>(() =>
+    getNotificationStatus(),
+  );
 
   // PiP swap & corner
   const [swapped, setSwapped] = useState(false);
   const [pipCorner, setPipCorner] = useState<PipCorner>('top-right');
 
-  const { videoDevices, audioDevices, refreshDevices } = useMediaDevices();
+  const {
+    videoDevices,
+    audioDevices,
+    audioOutputDevices,
+    canSelectAudioOutput,
+    promptBrowserSpeakerPicker,
+    refreshDevices,
+  } = useMediaDevices();
+
   useWakeLock(callState !== 'idle' && callState !== 'room-full' && callState !== 'error');
 
   useEffect(() => {
@@ -136,9 +167,25 @@ export function CallScreen({
       onStats: (snap) => {
         if (!cancelled) setStats(snap);
       },
+      onPeerJoined: () => {
+        if (cancelled) return;
+        playJoinChime();
+        void showLocalOsNotification(
+          tRef.current.notificationJoinedTitle,
+          tRef.current.notificationJoinedBody,
+          'duo-call-peer-joined',
+        );
+      },
       onChatMessage: (message) => {
         if (cancelled) return;
         setChatMessages((prev) => appendChatMessage(prev, message));
+        if (document.visibilityState !== 'visible') {
+          void showLocalOsNotification(
+            tRef.current.notificationNewMessageTitle,
+            message.text,
+            'duo-call-chat',
+          );
+        }
         if (!chatOpenRef.current) {
           setUnreadCount((c) => c + 1);
           setIncomingPreview(message);
@@ -155,12 +202,22 @@ export function CallScreen({
 
     const boot = async () => {
       try {
-        await engine.acquireLocalMedia('max');
+        await engine.acquireLocalMedia(DEFAULT_QUALITY_PROFILE);
         await refreshDevices();
         if (cancelled) return;
         const channelKey = await deriveRoomChannelKey(roomName, pin);
         const clientId = generateClientId();
+        channelKeyRef.current = channelKey;
+        clientIdRef.current = clientId;
         await engine.joinRoom(channelKey, clientId);
+        // Register Web Push subscription & notify closed PWA peer if configured
+        void registerWebPushForRoom(channelKey, clientId);
+        void triggerRemoteJoinPush(
+          channelKey,
+          clientId,
+          tRef.current.notificationJoinedTitle,
+          tRef.current.notificationJoinedBody,
+        );
       } catch (err) {
         if (!cancelled) {
           setCallState('error');
@@ -212,6 +269,37 @@ export function CallScreen({
   const mainIsLocal = !hasRemote || swapped;
   const pipIsLocal = hasRemote && !swapped;
 
+  const handleToggleMic = useCallback(() => {
+    setMicMuted((prev) => {
+      const next = !prev;
+      engineRef.current?.setMicMuted(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleCamera = useCallback(() => {
+    setCameraOff((prev) => {
+      const next = !prev;
+      engineRef.current?.setCameraOff(next);
+      return next;
+    });
+  }, []);
+
+  const handleHangup = useCallback(async () => {
+    await engineRef.current?.hangup();
+    onExit();
+  }, [onExit]);
+
+  // Native Picture-in-Picture (floating mini screen while switching apps on Android & iOS PWA)
+  const { isInPip, isSupported: pipSupported, togglePip } = usePictureInPicture({
+    videoRef: hasRemote && swapped ? pipVideoRef : mainVideoRef,
+    active: Boolean(mainStream),
+    title: t.appTitle,
+    onToggleMic: handleToggleMic,
+    onToggleCamera: handleToggleCamera,
+    onHangup: () => void handleHangup(),
+  });
+
   useEffect(() => {
     const el = mainVideoRef.current;
     if (!el) return;
@@ -230,6 +318,15 @@ export function CallScreen({
     }
   }, [pipStream]);
 
+  // Apply selected audio output (speaker) via setSinkId on whichever video plays remote audio
+  useEffect(() => {
+    if (!activeAudioOutputId) return;
+    const remoteEl = (swapped ? pipVideoRef.current : mainVideoRef.current) as SinkCapableVideo | null;
+    if (remoteEl && typeof remoteEl.setSinkId === 'function') {
+      void remoteEl.setSinkId(activeAudioOutputId).catch(() => {});
+    }
+  }, [activeAudioOutputId, swapped, hasRemote]);
+
   const handleVideoAreaTap = () => {
     if (cameraSheetOpen || settingsSheetOpen) {
       setCameraSheetOpen(false);
@@ -237,18 +334,6 @@ export function CallScreen({
       return;
     }
     setControlsVisible((v) => !v);
-  };
-
-  const handleToggleMic = () => {
-    const next = !micMuted;
-    setMicMuted(next);
-    engineRef.current?.setMicMuted(next);
-  };
-
-  const handleToggleCamera = () => {
-    const next = !cameraOff;
-    setCameraOff(next);
-    engineRef.current?.setCameraOff(next);
   };
 
   const handleSelectCamera = async (deviceId: string) => {
@@ -293,6 +378,25 @@ export function CallScreen({
     }
   };
 
+  const handleSelectAudioOutput = async (deviceId: string) => {
+    setActiveAudioOutputId(deviceId);
+    const remoteEl = (swapped ? pipVideoRef.current : mainVideoRef.current) as SinkCapableVideo | null;
+    if (remoteEl && typeof remoteEl.setSinkId === 'function') {
+      try {
+        await remoteEl.setSinkId(deviceId);
+      } catch {
+        // Ignore if browser rejects sinkId
+      }
+    }
+  };
+
+  const handlePromptSystemSpeaker = async () => {
+    const selectedId = await promptBrowserSpeakerPicker();
+    if (selectedId) {
+      await handleSelectAudioOutput(selectedId);
+    }
+  };
+
   const handleToggleRawAudio = async () => {
     const next = !rawAudio;
     setRawAudio(next);
@@ -305,17 +409,20 @@ export function CallScreen({
     }
   };
 
+  const handleRequestNotifications = async () => {
+    const res = await requestNotificationPermission();
+    setNotificationStatus(res);
+    if (res === 'granted' && channelKeyRef.current && clientIdRef.current) {
+      void registerWebPushForRoom(channelKeyRef.current, clientIdRef.current);
+    }
+  };
+
   const handleSendChat = async (text: string) => {
     if (!engineRef.current) return;
     const sent = await engineRef.current.sendChatMessage(text);
     if (sent) {
       setChatMessages((prev) => appendChatMessage(prev, sent));
     }
-  };
-
-  const handleHangup = async () => {
-    await engineRef.current?.hangup();
-    onExit();
   };
 
   const cyclePipCorner = () => {
@@ -370,6 +477,23 @@ export function CallScreen({
           </div>
         )}
 
+        {/* Incoming Chat Preview Toast — AT THE TOP */}
+        {!chatOpen && incomingPreview && (
+          <div className="absolute top-0 left-0 right-0 z-40 flex justify-center safe-top px-4 pt-3">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setChatOpen(true);
+              }}
+              className="flex max-w-sm items-center gap-2.5 rounded-2xl border border-emerald-500/40 bg-white/95 dark:bg-zinc-950/90 px-4 py-2.5 text-left text-xs font-medium text-zinc-900 dark:text-zinc-100 shadow-2xl backdrop-blur-xl transition active:scale-95"
+            >
+              <MessageCircle className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span className="line-clamp-2">{incomingPreview.text}</span>
+            </button>
+          </div>
+        )}
+
         {/* PiP Thumbnail */}
         {pipStream && (
           <div
@@ -421,27 +545,6 @@ export function CallScreen({
           </div>
         )}
 
-        {/* Incoming Chat Preview Toast when chat is closed */}
-        {!chatOpen && incomingPreview && (
-          <div
-            className={`absolute left-0 right-0 z-30 flex justify-center px-4 transition-all duration-300 ${
-              controlsVisible ? 'bottom-24' : 'bottom-6'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setChatOpen(true);
-              }}
-              className="flex max-w-xs items-center gap-2.5 rounded-2xl border border-emerald-500/30 bg-white/90 dark:bg-zinc-950/85 px-4 py-2.5 text-left text-xs text-zinc-900 dark:text-zinc-100 shadow-2xl backdrop-blur-xl"
-            >
-              <MessageCircle className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <span className="truncate">{incomingPreview.text}</span>
-            </button>
-          </div>
-        )}
-
         {/* Bottom Floating Icon Controls (Tap video to show / hide) */}
         <div
           className={`absolute bottom-0 left-0 right-0 z-30 flex justify-center safe-x ${
@@ -453,7 +556,7 @@ export function CallScreen({
           }`}
         >
           <div
-            className="flex items-center gap-2 sm:gap-2.5 rounded-full border border-zinc-200/80 dark:border-white/15 bg-white/85 dark:bg-zinc-950/75 px-3 py-2 shadow-2xl backdrop-blur-2xl"
+            className="flex items-center gap-1.5 sm:gap-2.5 rounded-full border border-zinc-200/80 dark:border-white/15 bg-white/85 dark:bg-zinc-950/75 px-2.5 sm:px-3 py-2 shadow-2xl backdrop-blur-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Mute / Unmute Mic */}
@@ -522,7 +625,23 @@ export function CallScreen({
               )}
             </button>
 
-            {/* Quality, Theme, Language & Audio Settings */}
+            {/* Picture-in-Picture (Floating Mini Window across apps) */}
+            {pipSupported && (
+              <button
+                type="button"
+                onClick={() => void togglePip()}
+                aria-label={isInPip ? t.exitPip : t.enterPip}
+                className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full transition active:scale-90 ${
+                  isInPip
+                    ? 'bg-emerald-500 text-zinc-950 shadow-lg shadow-emerald-500/30'
+                    : 'bg-zinc-900/10 dark:bg-white/12 text-zinc-900 dark:text-white hover:bg-zinc-900/20 dark:hover:bg-white/20'
+                }`}
+              >
+                <PictureInPicture2 className="h-5 w-5" />
+              </button>
+            )}
+
+            {/* Quality, Audio I/O, Theme, Language & Notifications */}
             <button
               type="button"
               onClick={() => {
@@ -571,7 +690,7 @@ export function CallScreen({
         onClose={() => setCameraSheetOpen(false)}
       />
 
-      {/* Quality, Theme, Language & Audio Settings Sheet */}
+      {/* Quality, Audio I/O, Theme, Language & Notifications Sheet */}
       <QualitySettingsSheet
         open={settingsSheetOpen}
         quality={quality}
@@ -580,6 +699,10 @@ export function CallScreen({
         rawAudio={rawAudio}
         audioDevices={audioDevices}
         activeAudioDeviceId={activeAudioDeviceId}
+        audioOutputDevices={audioOutputDevices}
+        activeAudioOutputId={activeAudioOutputId}
+        canSelectAudioOutput={canSelectAudioOutput}
+        notificationStatus={notificationStatus}
         language={language}
         theme={theme}
         t={t}
@@ -588,6 +711,9 @@ export function CallScreen({
         onToggleStats={() => setShowStats((s) => !s)}
         onToggleRawAudio={() => void handleToggleRawAudio()}
         onSelectAudioDevice={(id) => void handleSelectAudio(id)}
+        onSelectAudioOutput={(id) => void handleSelectAudioOutput(id)}
+        onPromptSystemSpeaker={() => void handlePromptSystemSpeaker()}
+        onRequestNotifications={() => void handleRequestNotifications()}
         onChangeLanguage={onChangeLanguage}
         onChangeTheme={onChangeTheme}
         onClose={() => setSettingsSheetOpen(false)}

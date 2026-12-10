@@ -1,8 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import { Delete, Lock, Moon, Sun, Video } from 'lucide-react';
+import { Bell, BellOff, BellRing, Delete, Lock, Moon, Sun, Video } from 'lucide-react';
 import { getAppEnv } from '../config/env';
 import { normalizeRoomName, verifyPin } from '../domain/roomAuth';
 import type { Language, ThemeMode, Translations } from '../i18n/translations';
+import {
+  getNotificationStatus,
+  requestNotificationPermission,
+  type NotificationStatus,
+} from '../services/notifications';
 
 interface PinGateProps {
   language: Language;
@@ -26,6 +31,12 @@ export function PinGate({
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [showRoomInput, setShowRoomInput] = useState(false);
+  const [notifStatus, setNotifStatus] = useState<NotificationStatus>(() => getNotificationStatus());
+
+  const handleEnableNotifications = async () => {
+    const res = await requestNotificationPermission();
+    setNotifStatus(res);
+  };
 
   const submit = (candidatePin: string) => {
     if (!verifyPin(candidatePin, env.roomPin)) {
@@ -63,7 +74,7 @@ export function PinGate({
   return (
     <div className="fixed inset-0 flex flex-col items-center justify-center bg-zinc-100 dark:bg-zinc-950 px-5 safe-top safe-bottom safe-x overflow-y-auto transition-colors duration-200">
       <div className="w-full max-w-sm rounded-3xl border border-zinc-200 dark:border-white/10 bg-white/90 dark:bg-zinc-900/75 p-6 shadow-xl dark:shadow-2xl backdrop-blur-2xl">
-        {/* Top Controls: Language (TR/DE) + Theme (Light/Dark) */}
+        {/* Top Controls: Language (TR/DE) + Notifications + Theme */}
         <div className="mb-4 flex items-center justify-between">
           <div
             className="inline-flex rounded-full border border-zinc-200 dark:border-white/10 bg-zinc-100 dark:bg-zinc-950/70 p-0.5 text-xs font-semibold"
@@ -94,14 +105,52 @@ export function PinGate({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onChangeTheme(theme === 'dark' ? 'light' : 'dark')}
-            aria-label={theme === 'dark' ? t.themeLight : t.themeDark}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-200 dark:border-white/10 bg-zinc-100 dark:bg-zinc-950/70 text-zinc-700 dark:text-zinc-300 transition hover:bg-zinc-200 dark:hover:bg-white/10 active:scale-95"
-          >
-            {theme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
-          </button>
+          <div className="flex items-center gap-1.5">
+            {notifStatus !== 'unsupported' && (
+              <button
+                type="button"
+                onClick={() => void handleEnableNotifications()}
+                title={
+                  notifStatus === 'granted'
+                    ? t.notificationsEnabled
+                    : notifStatus === 'denied'
+                      ? t.notificationsBlocked
+                      : t.enableNotifications
+                }
+                aria-label={
+                  notifStatus === 'granted' ? t.notificationsEnabled : t.enableNotifications
+                }
+                className={`flex h-8 w-8 items-center justify-center rounded-full border transition active:scale-95 ${
+                  notifStatus === 'granted'
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                    : notifStatus === 'denied'
+                      ? 'border-rose-500/30 bg-rose-500/10 text-rose-500'
+                      : 'border-zinc-200 dark:border-white/10 bg-zinc-100 dark:bg-zinc-950/70 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-white/10'
+                }`}
+              >
+                {notifStatus === 'granted' ? (
+                  <BellRing className="h-4 w-4" />
+                ) : notifStatus === 'denied' ? (
+                  <BellOff className="h-4 w-4" />
+                ) : (
+                  <Bell className="h-4 w-4" />
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => onChangeTheme(theme === 'dark' ? 'light' : 'dark')}
+              aria-label={theme === 'dark' ? t.themeLight : t.themeDark}
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-200 dark:border-white/10 bg-zinc-100 dark:bg-zinc-950/70 text-zinc-700 dark:text-zinc-300 transition hover:bg-zinc-200 dark:hover:bg-white/10 active:scale-95"
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4 text-amber-400" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-col items-center text-center">
@@ -157,7 +206,10 @@ export function PinGate({
               className="w-full rounded-2xl border border-zinc-300 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/90 px-4 py-3 text-center text-lg tracking-[0.4em] text-zinc-900 dark:text-white placeholder:tracking-normal placeholder:text-sm placeholder-zinc-400 dark:placeholder-zinc-500 outline-none focus:border-emerald-500/70"
             />
             {error && (
-              <p className="mt-2 text-center text-xs font-medium text-rose-500 dark:text-rose-400" role="alert">
+              <p
+                className="mt-2 text-center text-xs font-medium text-rose-500 dark:text-rose-400"
+                role="alert"
+              >
                 {error}
               </p>
             )}

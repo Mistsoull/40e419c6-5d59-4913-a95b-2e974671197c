@@ -11,7 +11,12 @@ import {
   prioritizeVideoCodecs,
   tuneSdpForHighQuality,
 } from '../domain/videoQuality';
-import { categorizeVideoDevices, shouldMirrorCamera } from '../domain/mediaDevices';
+import {
+  categorizeAudioInputs,
+  categorizeAudioOutputs,
+  categorizeVideoDevices,
+  shouldMirrorCamera,
+} from '../domain/mediaDevices';
 import { buildRtcConfiguration } from '../domain/iceConfig';
 import { appendChatMessage, sanitizeChatText, type ChatMessage } from '../domain/chat';
 
@@ -89,10 +94,12 @@ describe('videoQuality', () => {
     ].join('\r\n');
 
     const tuned = tuneSdpForHighQuality(sampleSdp, 'max');
-    expect(tuned).toContain('b=AS:15000');
-    expect(tuned).toContain('x-google-max-bitrate=15000');
-    expect(tuned).toContain('x-google-start-bitrate=5000');
+    expect(tuned).toContain('b=AS:10000');
+    expect(tuned).toContain('x-google-max-bitrate=10000');
+    expect(tuned).toContain('x-google-start-bitrate=2500');
+    expect(tuned).toContain('x-google-min-bitrate=350');
     expect(tuned).toContain('maxaveragebitrate=96000');
+    expect(tuned).toContain('usedtx=0');
   });
 });
 
@@ -114,6 +121,16 @@ describe('mediaDevices', () => {
     expect(shouldMirrorCamera(list.find((d) => d.deviceId === '2'))).toBe(true);
     expect(shouldMirrorCamera(list.find((d) => d.deviceId === '1'))).toBe(false);
     expect(shouldMirrorCamera(list.find((d) => d.deviceId === '3'))).toBe(false);
+  });
+
+  it('separates audio input (mic) and audio output (speaker) devices', () => {
+    const raw = [
+      { deviceId: 'mic-1', kind: 'audioinput' as const, label: 'AirPods Mic' },
+      { deviceId: 'spk-1', kind: 'audiooutput' as const, label: 'AirPods Speaker' },
+      { deviceId: 'spk-2', kind: 'audiooutput' as const, label: 'Phone Speaker' },
+    ];
+    expect(categorizeAudioInputs(raw)).toHaveLength(1);
+    expect(categorizeAudioOutputs(raw)).toHaveLength(2);
   });
 });
 

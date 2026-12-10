@@ -22,6 +22,15 @@ export interface Translations {
   themeLabel: string;
   languageLabel: string;
 
+  // Notifications
+  enableNotifications: string;
+  notificationsEnabled: string;
+  notificationsBlocked: string;
+  notificationsUnsupported: string;
+  notificationJoinedTitle: string;
+  notificationJoinedBody: string;
+  notificationNewMessageTitle: string;
+
   // Call status
   preparingCamera: string;
   waitingForPartner: string;
@@ -40,6 +49,8 @@ export interface Translations {
   pickCamera: string;
   openChat: string;
   closeChat: string;
+  enterPip: string;
+  exitPip: string;
   openSettings: string;
   endCall: string;
   pipTooltip: string;
@@ -59,7 +70,11 @@ export interface Translations {
   fitContain: string;
   fitCover: string;
   liveStats: string;
-  microphoneSection: string;
+  microphoneInputSection: string;
+  speakerOutputSection: string;
+  defaultSpeaker: string;
+  pickSystemSpeaker: string;
+  iosSpeakerHint: string;
   rawAudioOn: string;
   echoCancelOn: string;
   appearanceSection: string;
@@ -91,6 +106,14 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     themeLabel: 'Tema',
     languageLabel: 'Dil',
 
+    enableNotifications: 'Bildirimleri Aç',
+    notificationsEnabled: 'Bildirimler Açık',
+    notificationsBlocked: 'Bildirimler Engelli',
+    notificationsUnsupported: 'Desteklenmiyor',
+    notificationJoinedTitle: 'Odaya Giriş Yapıldı',
+    notificationJoinedBody: 'Karşı taraf odaya katıldı, görüşme başlıyor!',
+    notificationNewMessageTitle: 'Yeni Mesaj',
+
     preparingCamera: 'Kamera hazırlanıyor...',
     waitingForPartner: 'Karşı taraf bekleniyor...',
     connecting: 'Bağlanıyor...',
@@ -107,6 +130,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     pickCamera: 'Kamera ve lens seç',
     openChat: 'Sohbeti aç',
     closeChat: 'Sohbeti kapat',
+    enterPip: 'Küçük ekran modu (PiP)',
+    exitPip: 'Küçük ekrandan çık',
     openSettings: 'Kalite ve ayarlar',
     endCall: 'Görüşmeyi sonlandır',
     pipTooltip: 'Değiştirmek için dokun, köşe değiştirmek için çift dokun',
@@ -125,17 +150,17 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     settingsTitle: 'Kalite & Ayarlar',
     videoQualitySection: 'Görüntü Kalitesi',
     qualityLabels: {
+      fhd30: {
+        label: 'Full HD Net (1080p • 30 fps) — Önerilen',
+        description: 'Takılmasız cam gibi netlik, akıllı adaptif 5.5 Mbps tavan',
+      },
       max: {
         label: 'Maksimum (4K / En Yüksek)',
-        description: 'Cihaz kamerasının sunduğu en yüksek çözünürlük, 15 Mbps tavan',
-      },
-      fhd30: {
-        label: 'Full HD Net (1080p • 30 fps)',
-        description: 'En dengeli cam gibi netlik, düşük ısınma, 8 Mbps tavan',
+        description: 'Cihaz kamerasının sunduğu en yüksek çözünürlük, 10 Mbps tavan',
       },
       fhd60: {
         label: 'Full HD Akıcı (1080p • 60 fps)',
-        description: 'Ultra akıcı hareket, 12 Mbps tavan',
+        description: 'Ultra akıcı hareket, 8 Mbps tavan',
       },
       hd30: {
         label: 'Dengeli HD (720p • 30 fps)',
@@ -145,10 +170,14 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     fitContain: 'Sığdır (Kırpmasız)',
     fitCover: 'Tam Ekran Doldur',
     liveStats: 'Canlı Kalite Bilgisi',
-    microphoneSection: 'Mikrofon',
+    microphoneInputSection: 'Mikrofon (Giriş)',
+    speakerOutputSection: 'Hoparlör (Çıkış)',
+    defaultSpeaker: 'Varsayılan Hoparlör',
+    pickSystemSpeaker: 'Ses çıkışı seç',
+    iosSpeakerHint: 'iPhone Safari ses çıkışını iOS Kontrol Merkezi / AirPlay menüsünden yönetir.',
     rawAudioOn: 'Ham Ses: Açık',
     echoCancelOn: 'Yankı Önleme: Açık',
-    appearanceSection: 'Tema & Dil',
+    appearanceSection: 'Tema, Dil & Bildirim',
 
     chatTitle: 'Canlı Sohbet',
     chatEmpty: 'Henüz mesaj yok. Yazdıkların anında karşı tarafa iletilir.',
@@ -174,6 +203,14 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     themeLabel: 'Design',
     languageLabel: 'Sprache',
 
+    enableNotifications: 'Mitteilungen aktivieren',
+    notificationsEnabled: 'Mitteilungen an',
+    notificationsBlocked: 'Blockiert',
+    notificationsUnsupported: 'Nicht unterstützt',
+    notificationJoinedTitle: 'Raum betreten',
+    notificationJoinedBody: 'Dein Gegenüber ist dem Raum beigetreten!',
+    notificationNewMessageTitle: 'Neue Nachricht',
+
     preparingCamera: 'Kamera wird vorbereitet...',
     waitingForPartner: 'Warte auf Gegenüber...',
     connecting: 'Verbinde...',
@@ -191,6 +228,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     pickCamera: 'Kamera & Objektiv wählen',
     openChat: 'Chat öffnen',
     closeChat: 'Chat schließen',
+    enterPip: 'Bild-in-Bild (PiP)',
+    exitPip: 'Bild-in-Bild beenden',
     openSettings: 'Qualität & Einstellungen',
     endCall: 'Anruf beenden',
     pipTooltip: 'Tippen zum Tauschen, Doppeltippen für Ecke',
@@ -199,7 +238,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     refreshCameras: 'Kameras aktualisieren',
     close: 'Schließen',
     noCamerasFound: 'Keine Kameras gefunden. Bitte Kameraberechtigung prüfen.',
-    cameraSwitchError: 'Diese Kamera konnte nicht geöffnet werden. Bitte ein anderes Objektiv wählen.',
+    cameraSwitchError:
+      'Diese Kamera konnte nicht geöffnet werden. Bitte ein anderes Objektiv wählen.',
     cameraGroups: {
       front: 'Frontkameras',
       back: 'Rückkameras & Objektive',
@@ -209,17 +249,17 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     settingsTitle: 'Qualität & Einstellungen',
     videoQualitySection: 'Videoqualität',
     qualityLabels: {
+      fhd30: {
+        label: 'Full HD Scharf (1080p • 30 fps) — Empfohlen',
+        description: 'Flüssige Schärfe ohne Ruckeln, adaptiv bis 5,5 Mbit/s',
+      },
       max: {
         label: 'Maximum (4K / Höchste)',
-        description: 'Höchste verfügbare Kameraauflösung, bis 15 Mbit/s',
-      },
-      fhd30: {
-        label: 'Full HD Scharf (1080p • 30 fps)',
-        description: 'Ausgewogene Schärfe, geringe Wärme, bis 8 Mbit/s',
+        description: 'Höchste verfügbare Kameraauflösung, bis 10 Mbit/s',
       },
       fhd60: {
         label: 'Full HD Flüssig (1080p • 60 fps)',
-        description: 'Besonders flüssige Bewegung, bis 12 Mbit/s',
+        description: 'Besonders flüssige Bewegung, bis 8 Mbit/s',
       },
       hd30: {
         label: 'Stabil HD (720p • 30 fps)',
@@ -229,10 +269,14 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     fitContain: 'Einpassen (ohne Beschnitt)',
     fitCover: 'Vollbild füllen',
     liveStats: 'Live-Qualitätsdaten',
-    microphoneSection: 'Mikrofon',
+    microphoneInputSection: 'Mikrofon (Eingang)',
+    speakerOutputSection: 'Lautsprecher (Ausgang)',
+    defaultSpeaker: 'Standard-Lautsprecher',
+    pickSystemSpeaker: 'Ausgang wählen',
+    iosSpeakerHint: 'Auf dem iPhone erfolgt die Audioausgabe über das Kontrollzentrum / AirPlay.',
     rawAudioOn: 'Roh-Audio: An',
     echoCancelOn: 'Echounterdrückung: An',
-    appearanceSection: 'Design & Sprache',
+    appearanceSection: 'Design, Sprache & Mitteilungen',
 
     chatTitle: 'Live-Chat',
     chatEmpty: 'Noch keine Nachrichten. Alles wird sofort in Echtzeit gesendet.',

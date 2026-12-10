@@ -13,7 +13,7 @@ export interface VideoQualityProfile {
   maxFps: number;
   /** Target maximum video bitrate in bits per second */
   maxBitrateBps: number;
-  /** Start/min bitrate hints for SDP in kbps */
+  /** Start/min bitrate hints for SDP in kbps (low min prevents bufferbloat freeze-ups) */
   startBitrateKbps: number;
   minBitrateKbps: number;
   maxBitrateKbps: number;
@@ -21,58 +21,66 @@ export interface VideoQualityProfile {
   contentHint: 'detail' | 'motion';
 }
 
+/**
+ * Default profile is 'fhd30' (1080p @ 30fps, balanced adaptation):
+ * - Visually crisp on phones & desktops without massive 4K keyframe spikes
+ * - Low minBitrateKbps allows WebRTC GCC to breathe smoothly on Wi-Fi / 4G/5G dips
+ *   instead of causing bufferbloat freeze -> fast-forward catch-up bursts.
+ */
+export const DEFAULT_QUALITY_PROFILE: VideoQualityId = 'fhd30';
+
 export const VIDEO_QUALITY_PROFILES: Record<VideoQualityId, VideoQualityProfile> = {
   max: {
     id: 'max',
     label: 'Maksimum (4K / En Yüksek)',
     shortLabel: 'MAX',
-    description: 'Cihaz kamerasının sunduğu en yüksek çözünürlük, 15 Mbps tavan',
+    description: 'Cihaz kamerasının sunduğu en yüksek çözünürlük, 10 Mbps tavan',
     idealWidth: 3840,
     idealHeight: 2160,
     maxWidth: 3840,
     maxHeight: 2160,
     idealFps: 30,
-    maxFps: 60,
-    maxBitrateBps: 15_000_000,
-    startBitrateKbps: 5_000,
-    minBitrateKbps: 1_500,
-    maxBitrateKbps: 15_000,
-    degradationPreference: 'maintain-resolution',
+    maxFps: 30,
+    maxBitrateBps: 10_000_000,
+    startBitrateKbps: 2_500,
+    minBitrateKbps: 350,
+    maxBitrateKbps: 10_000,
+    degradationPreference: 'balanced',
     contentHint: 'detail',
   },
   fhd30: {
     id: 'fhd30',
     label: 'Full HD Net (1080p • 30 fps)',
     shortLabel: '1080p',
-    description: 'En dengeli cam gibi netlik, düşük ısınma, 8 Mbps tavan',
+    description: 'Takılmasız cam gibi netlik, akıllı adaptif 5.5 Mbps tavan',
     idealWidth: 1920,
     idealHeight: 1080,
     maxWidth: 1920,
     maxHeight: 1080,
     idealFps: 30,
     maxFps: 30,
-    maxBitrateBps: 8_000_000,
-    startBitrateKbps: 3_500,
-    minBitrateKbps: 1_200,
-    maxBitrateKbps: 8_000,
-    degradationPreference: 'maintain-resolution',
-    contentHint: 'detail',
+    maxBitrateBps: 5_500_000,
+    startBitrateKbps: 1_800,
+    minBitrateKbps: 250,
+    maxBitrateKbps: 5_500,
+    degradationPreference: 'balanced',
+    contentHint: 'motion',
   },
   fhd60: {
     id: 'fhd60',
     label: 'Full HD Akıcı (1080p • 60 fps)',
     shortLabel: '1080p60',
-    description: 'Ultra akıcı hareket, 12 Mbps tavan',
+    description: 'Ultra akıcı hareket, 8 Mbps tavan',
     idealWidth: 1920,
     idealHeight: 1080,
     maxWidth: 1920,
     maxHeight: 1080,
     idealFps: 60,
     maxFps: 60,
-    maxBitrateBps: 12_000_000,
-    startBitrateKbps: 4_500,
-    minBitrateKbps: 1_500,
-    maxBitrateKbps: 12_000,
+    maxBitrateBps: 8_000_000,
+    startBitrateKbps: 2_200,
+    minBitrateKbps: 300,
+    maxBitrateKbps: 8_000,
     degradationPreference: 'balanced',
     contentHint: 'motion',
   },
@@ -87,16 +95,16 @@ export const VIDEO_QUALITY_PROFILES: Record<VideoQualityId, VideoQualityProfile>
     maxHeight: 720,
     idealFps: 30,
     maxFps: 30,
-    maxBitrateBps: 3_500_000,
-    startBitrateKbps: 1_500,
-    minBitrateKbps: 600,
-    maxBitrateKbps: 3_500,
-    degradationPreference: 'balanced',
+    maxBitrateBps: 2_500_000,
+    startBitrateKbps: 1_000,
+    minBitrateKbps: 180,
+    maxBitrateKbps: 2_500,
+    degradationPreference: 'maintain-framerate',
     contentHint: 'motion',
   },
 };
 
-export const QUALITY_PROFILE_ORDER: VideoQualityId[] = ['max', 'fhd30', 'fhd60', 'hd30'];
+export const QUALITY_PROFILE_ORDER: VideoQualityId[] = ['fhd30', 'max', 'fhd60', 'hd30'];
 
 export function buildVideoConstraints(
   profileId: VideoQualityId,
@@ -141,10 +149,10 @@ export interface SimpleCodecCapability {
 }
 
 /**
- * Ranks video codecs to favor hardware-accelerated crisp encoding on both iOS/Android & Desktop:
- * 1. H.264 High / Constrained High / Baseline (hardware on iPhone & Galaxy, crisp & cool)
- * 2. AV1 (best compression efficiency when supported)
- * 3. VP9 Profile 0/2
+ * Ranks video codecs to favor hardware-accelerated low-latency encoding on iOS/Android & Desktop:
+ * 1. H.264 High / Constrained Baseline (hardware on iPhone & Galaxy, crisp & zero thermal stalls)
+ * 2. AV1
+ * 3. VP9
  * 4. VP8
  * Preserves RTX / RED / ULPFEC packet-loss recovery codecs right after video codecs.
  */
@@ -154,10 +162,10 @@ export function prioritizeVideoCodecs<T extends SimpleCodecCapability>(codecs: T
     const fmtp = (codec.sdpFmtpLine || '').toLowerCase();
     if (mime === 'video/h264') {
       if (fmtp.includes('profile-level-id=640c') || fmtp.includes('profile-level-id=6400')) {
-        return 100; // H.264 High Profile
+        return 100;
       }
       if (fmtp.includes('profile-level-id=42e0')) {
-        return 95; // H.264 Constrained Baseline (universal hardware)
+        return 95;
       }
       return 90;
     }
@@ -172,8 +180,9 @@ export function prioritizeVideoCodecs<T extends SimpleCodecCapability>(codecs: T
 }
 
 /**
- * Enhances an SDP string to lift conservative browser start/max bitrate caps
- * and raise Opus audio quality (96 kbps, FEC, DTX off for crisp voice).
+ * Tunes SDP with adaptive start/max bitrate ceilings (keeping min-bitrate low so
+ * congestion control can gracefully adapt without router bufferbloat stalls) and
+ * resilient Opus audio (96 kbps, in-band FEC enabled, DTX disabled for zero speech clipping).
  */
 export function tuneSdpForHighQuality(sdp: string, profileId: VideoQualityId): string {
   const p = VIDEO_QUALITY_PROFILES[profileId];
@@ -186,7 +195,6 @@ export function tuneSdpForHighQuality(sdp: string, profileId: VideoQualityId): s
   const videoPayloadTypes = new Set<string>();
   let opusPayloadType: string | null = null;
 
-  // First pass: discover payload types
   for (const line of lines) {
     if (line.startsWith('m=video')) {
       inVideoSection = true;
@@ -209,10 +217,8 @@ export function tuneSdpForHighQuality(sdp: string, profileId: VideoQualityId): s
     }
   }
 
-  // Second pass: rewrite bitrate hints cleanly
   inVideoSection = false;
   inAudioSection = false;
-  const seenVideoFmtp = new Set<string>();
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
@@ -238,7 +244,6 @@ export function tuneSdpForHighQuality(sdp: string, profileId: VideoQualityId): s
     }
 
     if (inVideoSection) {
-      // Replace existing b=AS / b=TIAS in video section
       if (line.startsWith('b=AS:') || line.startsWith('b=TIAS:')) {
         continue;
       }
@@ -253,7 +258,6 @@ export function tuneSdpForHighQuality(sdp: string, profileId: VideoQualityId): s
         const match = /^a=fmtp:(\d+)\s+(.*)$/.exec(line);
         if (match && videoPayloadTypes.has(match[1])) {
           const pt = match[1];
-          seenVideoFmtp.add(pt);
           const cleaned = match[2]
             .replace(/;?x-google-(min|max|start)-bitrate=\d+/g, '')
             .replace(/^;+|;+$/g, '');
@@ -267,8 +271,9 @@ export function tuneSdpForHighQuality(sdp: string, profileId: VideoQualityId): s
     if (inAudioSection && opusPayloadType && line.startsWith(`a=fmtp:${opusPayloadType} `)) {
       const cleaned = line
         .replace(/;?maxaveragebitrate=\d+/g, '')
-        .replace(/;?useinbandfec=\d+/g, '');
-      result.push(`${cleaned};maxaveragebitrate=96000;useinbandfec=1`);
+        .replace(/;?useinbandfec=\d+/g, '')
+        .replace(/;?usedtx=\d+/g, '');
+      result.push(`${cleaned};maxaveragebitrate=96000;useinbandfec=1;usedtx=0`);
       continue;
     }
 
@@ -279,7 +284,8 @@ export function tuneSdpForHighQuality(sdp: string, profileId: VideoQualityId): s
 }
 
 /**
- * Applies high-bitrate and maintain-resolution parameters directly to the active video RTCRtpSender.
+ * Applies adaptive high-bitrate parameters to the active video RTCRtpSender.
+ * Video uses 'medium' networkPriority so audio packets always win on congested links.
  */
 export async function applySenderQualityParameters(
   sender: RTCRtpSender,
@@ -296,13 +302,12 @@ export async function applySenderQualityParameters(
       maxBitrate: p.maxBitrateBps,
       maxFramerate: p.maxFps,
       scaleResolutionDownBy: 1.0,
-      priority: 'high',
-      networkPriority: 'high',
+      priority: 'medium',
+      networkPriority: 'medium',
     }));
     params.degradationPreference = p.degradationPreference;
     await sender.setParameters(params);
   } catch {
-    // Some browsers reject unknown optional fields (like networkPriority); retry minimal set
     try {
       const params = sender.getParameters();
       if (!params.encodings || params.encodings.length === 0) {
@@ -311,11 +316,55 @@ export async function applySenderQualityParameters(
       params.encodings[0] = {
         ...params.encodings[0],
         maxBitrate: p.maxBitrateBps,
+        maxFramerate: p.maxFps,
         scaleResolutionDownBy: 1.0,
       };
       await sender.setParameters(params);
     } catch {
       // Ignore if browser locks sender parameters before negotiation completes
     }
+  }
+}
+
+/**
+ * Gives the audio RTCRtpSender highest DSCP / transport priority so voice never freezes
+ * or speeds up even when video packets encounter momentary mobile/Wi-Fi congestion.
+ */
+export async function applyAudioSenderQualityParameters(sender: RTCRtpSender): Promise<void> {
+  try {
+    const params = sender.getParameters();
+    if (!params.encodings || params.encodings.length === 0) {
+      params.encodings = [{}];
+    }
+    params.encodings = params.encodings.map((enc) => ({
+      ...enc,
+      maxBitrate: 96_000,
+      priority: 'high',
+      networkPriority: 'high',
+    }));
+    await sender.setParameters(params);
+  } catch {
+    // Ignore on browsers that don't expose audio sender encodings
+  }
+}
+
+/**
+ * Caps inbound jitter buffer buildup so momentary packet delays don't accumulate
+ * into multi-second freeze -> fast-forward catch-up bursts.
+ */
+export function tuneReceiverJitterBuffer(receiver: RTCRtpReceiver): void {
+  const targetMs = receiver.track?.kind === 'audio' ? 60 : 80;
+  const rec = receiver as unknown as {
+    jitterBufferTarget?: number | null;
+    playoutDelayHint?: number | null;
+  };
+  try {
+    if ('jitterBufferTarget' in rec) {
+      rec.jitterBufferTarget = targetMs;
+    } else if ('playoutDelayHint' in rec) {
+      rec.playoutDelayHint = targetMs / 1000;
+    }
+  } catch {
+    // Ignore if browser disallows setting jitter buffer hint
   }
 }

@@ -128,6 +128,24 @@ export function categorizeAudioInputs(
     }));
 }
 
+export function categorizeAudioOutputs(
+  devices: Pick<MediaDeviceInfo, 'deviceId' | 'kind' | 'label'>[],
+): AudioDeviceOption[] {
+  return devices
+    .filter((d) => d.kind === 'audiooutput' && d.deviceId)
+    .map((d, idx) => ({
+      deviceId: d.deviceId,
+      displayName:
+        (d.label || '').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '').trim() ||
+        `Hoparlör ${idx + 1}`,
+    }));
+}
+
+export function supportsAudioOutputSelection(): boolean {
+  if (typeof HTMLMediaElement === 'undefined') return false;
+  return typeof (HTMLMediaElement.prototype as HTMLMediaElement & { setSinkId?: unknown }).setSinkId === 'function';
+}
+
 export function shouldMirrorCamera(device: VideoDeviceOption | undefined): boolean {
   if (!device) return true;
   return device.group === 'front';

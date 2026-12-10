@@ -1,5 +1,8 @@
 import {
   Activity,
+  Bell,
+  BellOff,
+  BellRing,
   Check,
   Globe,
   Maximize2,
@@ -8,11 +11,13 @@ import {
   Moon,
   SlidersHorizontal,
   Sun,
+  Volume2,
   X,
 } from 'lucide-react';
 import { QUALITY_PROFILE_ORDER, type VideoQualityId } from '../domain/videoQuality';
 import type { AudioDeviceOption } from '../domain/mediaDevices';
 import type { Language, ThemeMode, Translations } from '../i18n/translations';
+import type { NotificationStatus } from '../services/notifications';
 
 interface QualitySettingsSheetProps {
   open: boolean;
@@ -22,6 +27,10 @@ interface QualitySettingsSheetProps {
   rawAudio: boolean;
   audioDevices: AudioDeviceOption[];
   activeAudioDeviceId?: string;
+  audioOutputDevices: AudioDeviceOption[];
+  activeAudioOutputId?: string;
+  canSelectAudioOutput: boolean;
+  notificationStatus: NotificationStatus;
   language: Language;
   theme: ThemeMode;
   t: Translations;
@@ -30,6 +39,9 @@ interface QualitySettingsSheetProps {
   onToggleStats: () => void;
   onToggleRawAudio: () => void;
   onSelectAudioDevice: (deviceId: string) => void;
+  onSelectAudioOutput: (deviceId: string) => void;
+  onPromptSystemSpeaker: () => void;
+  onRequestNotifications: () => void;
   onChangeLanguage: (lang: Language) => void;
   onChangeTheme: (theme: ThemeMode) => void;
   onClose: () => void;
@@ -43,6 +55,10 @@ export function QualitySettingsSheet({
   rawAudio,
   audioDevices,
   activeAudioDeviceId,
+  audioOutputDevices,
+  activeAudioOutputId,
+  canSelectAudioOutput,
+  notificationStatus,
   language,
   theme,
   t,
@@ -51,6 +67,9 @@ export function QualitySettingsSheet({
   onToggleStats,
   onToggleRawAudio,
   onSelectAudioDevice,
+  onSelectAudioOutput,
+  onPromptSystemSpeaker,
+  onRequestNotifications,
   onChangeLanguage,
   onChangeTheme,
   onClose,
@@ -66,7 +85,7 @@ export function QualitySettingsSheet({
       }}
     >
       <div
-        className="w-full max-w-md rounded-t-3xl border-t border-x border-zinc-200 dark:border-white/15 bg-white/95 dark:bg-zinc-900/95 p-5 shadow-2xl backdrop-blur-2xl safe-bottom max-h-[82dvh] flex flex-col"
+        className="w-full max-w-md rounded-t-3xl border-t border-x border-zinc-200 dark:border-white/15 bg-white/95 dark:bg-zinc-900/95 p-5 shadow-2xl backdrop-blur-2xl safe-bottom max-h-[84dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -87,13 +106,12 @@ export function QualitySettingsSheet({
         </div>
 
         <div className="overflow-y-auto space-y-5 pr-1">
-          {/* Theme & Language */}
-          <section>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          {/* Theme, Language & Notifications */}
+          <section className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               {t.appearanceSection}
             </p>
             <div className="grid grid-cols-2 gap-2">
-              {/* Language Switcher */}
               <div className="flex items-center justify-between rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-100/80 dark:bg-white/5 px-3 py-2">
                 <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
                   <Globe className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -125,7 +143,6 @@ export function QualitySettingsSheet({
                 </div>
               </div>
 
-              {/* Theme Switcher */}
               <button
                 type="button"
                 onClick={() => onChangeTheme(theme === 'dark' ? 'light' : 'dark')}
@@ -147,6 +164,39 @@ export function QualitySettingsSheet({
                 </span>
               </button>
             </div>
+
+            {notificationStatus !== 'unsupported' && (
+              <button
+                type="button"
+                onClick={onRequestNotifications}
+                disabled={notificationStatus === 'denied'}
+                className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-2.5 text-xs font-medium transition ${
+                  notificationStatus === 'granted'
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    : notificationStatus === 'denied'
+                      ? 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-300 opacity-75'
+                      : 'border-zinc-200 dark:border-white/10 bg-zinc-100/80 dark:bg-white/5 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  {notificationStatus === 'granted' ? (
+                    <BellRing className="h-4 w-4" />
+                  ) : notificationStatus === 'denied' ? (
+                    <BellOff className="h-4 w-4" />
+                  ) : (
+                    <Bell className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  )}
+                  <span>
+                    {notificationStatus === 'granted'
+                      ? t.notificationsEnabled
+                      : notificationStatus === 'denied'
+                        ? t.notificationsBlocked
+                        : t.enableNotifications}
+                  </span>
+                </span>
+                {notificationStatus === 'granted' && <Check className="h-4 w-4" />}
+              </button>
+            )}
           </section>
 
           {/* Video Quality */}
@@ -219,11 +269,11 @@ export function QualitySettingsSheet({
             </button>
           </section>
 
-          {/* Audio Devices & Raw Audio */}
+          {/* Audio Input: Microphone */}
           <section>
             <div className="mb-2 flex items-center justify-between">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                {t.microphoneSection} ({audioDevices.length})
+                {t.microphoneInputSection} ({audioDevices.length})
               </p>
               <button
                 type="button"
@@ -255,11 +305,70 @@ export function QualitySettingsSheet({
                       <Mic className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
                       <span className="truncate">{mic.displayName}</span>
                     </span>
-                    {active && <Check className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />}
+                    {active && (
+                      <Check className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    )}
                   </button>
                 );
               })}
             </div>
+          </section>
+
+          {/* Audio Output: Speaker */}
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                {t.speakerOutputSection}{' '}
+                {audioOutputDevices.length > 0 ? `(${audioOutputDevices.length})` : ''}
+              </p>
+              {canSelectAudioOutput && audioOutputDevices.length === 0 && (
+                <button
+                  type="button"
+                  onClick={onPromptSystemSpeaker}
+                  className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+                >
+                  {t.pickSystemSpeaker}
+                </button>
+              )}
+            </div>
+
+            {!canSelectAudioOutput ? (
+              <p className="rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/70 dark:bg-white/5 px-3.5 py-2.5 text-xs text-zinc-500 dark:text-zinc-400">
+                {t.iosSpeakerHint}
+              </p>
+            ) : audioOutputDevices.length === 0 ? (
+              <div className="rounded-2xl border border-zinc-200 dark:border-white/8 bg-zinc-100/70 dark:bg-white/5 px-3.5 py-2.5 text-xs text-zinc-500 dark:text-zinc-400">
+                {t.defaultSpeaker}
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {audioOutputDevices.map((spk) => {
+                  const active =
+                    spk.deviceId === activeAudioOutputId ||
+                    (!activeAudioOutputId && spk.deviceId === 'default');
+                  return (
+                    <button
+                      key={spk.deviceId}
+                      type="button"
+                      onClick={() => onSelectAudioOutput(spk.deviceId)}
+                      className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-2.5 text-left transition ${
+                        active
+                          ? 'border-emerald-500/60 bg-emerald-500/15 text-zinc-900 dark:text-white'
+                          : 'border-zinc-200 dark:border-white/8 bg-zinc-100/70 dark:bg-white/5 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 truncate text-sm">
+                        <Volume2 className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                        <span className="truncate">{spk.displayName}</span>
+                      </span>
+                      {active && (
+                        <Check className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </section>
         </div>
       </div>

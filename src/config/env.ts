@@ -6,6 +6,7 @@ export interface AppEnv {
   turnUrls: string;
   turnUsername: string;
   turnCredential: string;
+  vapidPublicKey: string;
   hasSupabase: boolean;
 }
 
@@ -17,6 +18,7 @@ export function getAppEnv(): AppEnv {
   const turnUrls = (import.meta.env.VITE_TURN_URLS || '').trim();
   const turnUsername = (import.meta.env.VITE_TURN_USERNAME || '').trim();
   const turnCredential = (import.meta.env.VITE_TURN_CREDENTIAL || '').trim();
+  const vapidPublicKey = (import.meta.env.VITE_VAPID_PUBLIC_KEY || '').trim();
 
   return {
     supabaseUrl,
@@ -26,6 +28,7 @@ export function getAppEnv(): AppEnv {
     turnUrls,
     turnUsername,
     turnCredential,
+    vapidPublicKey,
     hasSupabase: Boolean(supabaseUrl && supabaseAnonKey),
   };
 }
