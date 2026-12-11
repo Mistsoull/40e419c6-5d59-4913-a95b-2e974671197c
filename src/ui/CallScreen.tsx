@@ -111,8 +111,8 @@ export function CallScreen({
   const [cameraSheetOpen, setCameraSheetOpen] = useState(false);
   const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
 
-  // Fullscreen status (Android Chrome / Desktop immersive mode)
-  const fullscreenSupported = useMemo(() => isFullscreenSupported(), []);
+  // Fullscreen status (Android Chrome / Desktop DOM fullscreen + iPhone native video fullscreen)
+  const fullscreenSupported = useMemo(() => isFullscreenSupported(mainVideoRef.current), []);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() => isFullscreenActive());
 
   // Split-screen live chat state
@@ -161,21 +161,27 @@ export function CallScreen({
   // Route remote audio via Web Audio API playback stream (Android A2DP Media) when headphonePhoneMic is ON
   useMediaStreamWebAudioPlayer(remoteStream, headphonePhoneMic, activeAudioOutputId);
 
-  // Set pure black theme-color during call so phone notch/status bar blends seamlessly
+  // Set pure black root & theme-color during call so iOS notch/status bar & home area blend edge-to-edge
   useEffect(() => {
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    const prev = metaTheme?.getAttribute('content') || '#09090b';
+    const prevMeta = metaTheme?.getAttribute('content') || '#09090b';
+    const prevHtmlBg = document.documentElement.style.backgroundColor;
+    const prevBodyBg = document.body.style.backgroundColor;
     metaTheme?.setAttribute('content', '#000000');
+    document.documentElement.style.backgroundColor = '#000000';
+    document.body.style.backgroundColor = '#000000';
 
-    const onFsChange = () => setIsFullscreen(isFullscreenActive());
+    const onFsChange = () => setIsFullscreen(isFullscreenActive(mainVideoRef.current));
     document.addEventListener('fullscreenchange', onFsChange);
     document.addEventListener('webkitfullscreenchange', onFsChange as EventListener);
 
     return () => {
-      metaTheme?.setAttribute('content', prev);
+      metaTheme?.setAttribute('content', prevMeta);
+      document.documentElement.style.backgroundColor = prevHtmlBg;
+      document.body.style.backgroundColor = prevBodyBg;
       document.removeEventListener('fullscreenchange', onFsChange);
       document.removeEventListener('webkitfullscreenchange', onFsChange as EventListener);
-      void exitImmersiveFullscreen();
+      void exitImmersiveFullscreen(mainVideoRef.current);
     };
   }, []);
 
@@ -355,12 +361,13 @@ export function CallScreen({
   };
 
   const handleToggleFullscreen = async () => {
-    if (isFullscreenActive()) {
-      await exitImmersiveFullscreen();
+    const targetVideo = mainVideoRef.current;
+    if (isFullscreenActive(targetVideo)) {
+      await exitImmersiveFullscreen(targetVideo);
     } else {
-      await enterImmersiveFullscreen();
+      await enterImmersiveFullscreen(targetVideo);
     }
-    setIsFullscreen(isFullscreenActive());
+    setIsFullscreen(isFullscreenActive(targetVideo));
   };
 
   const hasRemote = Boolean(remoteStream);
@@ -407,6 +414,19 @@ export function CallScreen({
     if (mainStream) {
       void el.play().catch(() => {});
     }
+
+    // iOS native video fullscreen events: update state & auto-resume playback on exit
+    const onWebkitBegin = () => setIsFullscreen(true);
+    const onWebkitEnd = () => {
+      setIsFullscreen(false);
+      void el.play().catch(() => {});
+    };
+    el.addEventListener('webkitbeginfullscreen', onWebkitBegin);
+    el.addEventListener('webkitendfullscreen', onWebkitEnd);
+    return () => {
+      el.removeEventListener('webkitbeginfullscreen', onWebkitBegin);
+      el.removeEventListener('webkitendfullscreen', onWebkitEnd);
+    };
   }, [mainStream]);
 
   useEffect(() => {
@@ -535,7 +555,7 @@ export function CallScreen({
   };
 
   return (
-    <div className="fixed inset-0 h-[100dvh] w-[100dvw] flex flex-col landscape:flex-row bg-black overflow-hidden">
+    <div className="fixed inset-0 flex flex-col landscape:flex-row bg-black overflow-hidden">
       {/* Video Pane (100% edge-to-edge fullscreen when chat closed, 50% split when chat open) */}
       <div
         className={`relative overflow-hidden bg-black touch-manipulation transition-all duration-300 ${

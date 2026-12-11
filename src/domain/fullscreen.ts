@@ -8,7 +8,14 @@ type FullscreenDocument = Document & {
   webkitFullscreenEnabled?: boolean;
 };
 
-export function isFullscreenSupported(): boolean {
+export type WebKitFullscreenVideo = HTMLVideoElement & {
+  webkitSupportsFullscreen?: boolean;
+  webkitDisplayingFullscreen?: boolean;
+  webkitEnterFullscreen?: () => void;
+  webkitExitFullscreen?: () => void;
+};
+
+export function isDomFullscreenSupported(): boolean {
   if (typeof document === 'undefined') return false;
   const doc = document as FullscreenDocument;
   const el = document.documentElement as FullscreenElement;
@@ -18,19 +25,45 @@ export function isFullscreenSupported(): boolean {
   );
 }
 
-export function isFullscreenActive(): boolean {
+export function isVideoWebkitFullscreenSupported(videoEl?: HTMLVideoElement | null): boolean {
+  if (videoEl) {
+    const v = videoEl as WebKitFullscreenVideo;
+    if (typeof v.webkitEnterFullscreen === 'function') {
+      return v.webkitSupportsFullscreen !== false;
+    }
+  }
+  if (typeof HTMLVideoElement !== 'undefined') {
+    return (
+      typeof (HTMLVideoElement.prototype as WebKitFullscreenVideo).webkitEnterFullscreen ===
+      'function'
+    );
+  }
+  return false;
+}
+
+export function isFullscreenSupported(videoEl?: HTMLVideoElement | null): boolean {
+  return isDomFullscreenSupported() || isVideoWebkitFullscreenSupported(videoEl);
+}
+
+export function isFullscreenActive(videoEl?: HTMLVideoElement | null): boolean {
   if (typeof document === 'undefined') return false;
   const doc = document as FullscreenDocument;
-  return Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+  if (doc.fullscreenElement || doc.webkitFullscreenElement) return true;
+  if (videoEl && (videoEl as WebKitFullscreenVideo).webkitDisplayingFullscreen) return true;
+  return false;
 }
 
 /**
- * Enters Android/Desktop immersive fullscreen hiding the phone's top status/notification
- * bar and bottom navigation bar (`navigationUI: 'hide'`). Must be called from a user gesture.
+ * Enters true fullscreen hiding the phone's status/notification bar:
+ * - Android Chrome & Desktop: DOM immersive fullscreen (`navigationUI: 'hide'`)
+ * - iPhone Safari/PWA (when explicit `videoEl` is provided): native `webkitEnterFullscreen()`
  */
-export async function enterImmersiveFullscreen(): Promise<boolean> {
+export async function enterImmersiveFullscreen(
+  videoEl?: HTMLVideoElement | null,
+): Promise<boolean> {
   if (typeof document === 'undefined') return false;
-  if (isFullscreenActive()) return true;
+  if (isFullscreenActive(videoEl)) return true;
+
   const el = document.documentElement as FullscreenElement;
   try {
     if (typeof el.requestFullscreen === 'function') {
@@ -42,19 +75,36 @@ export async function enterImmersiveFullscreen(): Promise<boolean> {
       return true;
     }
   } catch {
-    // Ignore if browser/iOS disallows fullscreen API
+    // Fall through to iOS video native fullscreen if provided
+  }
+
+  if (videoEl) {
+    const v = videoEl as WebKitFullscreenVideo;
+    try {
+      if (typeof v.webkitEnterFullscreen === 'function') {
+        v.webkitEnterFullscreen();
+        return true;
+      }
+    } catch {
+      // Ignore if video is not ready yet
+    }
   }
   return false;
 }
 
-export async function exitImmersiveFullscreen(): Promise<void> {
-  if (typeof document === 'undefined' || !isFullscreenActive()) return;
+export async function exitImmersiveFullscreen(videoEl?: HTMLVideoElement | null): Promise<void> {
+  if (typeof document === 'undefined') return;
   const doc = document as FullscreenDocument;
   try {
-    if (typeof doc.exitFullscreen === 'function') {
+    if (doc.fullscreenElement && typeof doc.exitFullscreen === 'function') {
       await doc.exitFullscreen();
-    } else if (typeof doc.webkitExitFullscreen === 'function') {
+    } else if (doc.webkitFullscreenElement && typeof doc.webkitExitFullscreen === 'function') {
       await doc.webkitExitFullscreen();
+    } else if (videoEl) {
+      const v = videoEl as WebKitFullscreenVideo;
+      if (v.webkitDisplayingFullscreen && typeof v.webkitExitFullscreen === 'function') {
+        v.webkitExitFullscreen();
+      }
     }
   } catch {
     // ignore

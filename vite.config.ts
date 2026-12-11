@@ -30,7 +30,7 @@ export default defineConfig({
         description: '2 kişilik yüksek kaliteli, özel WebRTC görüntülü görüşme.',
         theme_color: '#000000',
         background_color: '#000000',
-        display: 'fullscreen',
+        display: 'standalone',
         display_override: ['fullscreen', 'standalone'],
         orientation: 'any',
         start_url: '.',
