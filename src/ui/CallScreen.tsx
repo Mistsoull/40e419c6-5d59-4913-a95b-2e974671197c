@@ -193,6 +193,35 @@ export function CallScreen({
     }
   }, [chatOpen]);
 
+  const ensureVideosPlaying = useCallback(() => {
+    const resume = (el: HTMLVideoElement | null) => {
+      if (!el || !el.srcObject) return;
+      if (el.paused || el.readyState < 3) {
+        void el.play().catch(() => {});
+      }
+    };
+    resume(mainVideoRef.current);
+    resume(pipVideoRef.current);
+  }, []);
+
+  const kickStalledRemoteVideo = useCallback(() => {
+    ensureVideosPlaying();
+    window.setTimeout(() => {
+      ensureVideosPlaying();
+      // If remote decoder stalled after peer camera/resolution switch, gently re-bind srcObject
+      const remoteEl = swapped ? pipVideoRef.current : mainVideoRef.current;
+      if (remoteEl && remoteEl.srcObject && (remoteEl.paused || remoteEl.readyState < 2)) {
+        const s = remoteEl.srcObject;
+        remoteEl.srcObject = null;
+        remoteEl.srcObject = s;
+        void remoteEl.play().catch(() => {});
+      }
+    }, 600);
+  }, [ensureVideosPlaying, swapped]);
+
+  const kickStalledRemoteVideoRef = useRef(kickStalledRemoteVideo);
+  kickStalledRemoteVideoRef.current = kickStalledRemoteVideo;
+
   // Start WebRTC engine on mount
   useEffect(() => {
     let cancelled = false;
@@ -229,6 +258,10 @@ export function CallScreen({
           tRef.current.notificationJoinedBody,
           'duo-call-peer-joined',
         );
+      },
+      onRemoteMediaSwitched: () => {
+        if (cancelled) return;
+        kickStalledRemoteVideoRef.current();
       },
       onChatMessage: (message) => {
         if (cancelled) return;
@@ -415,17 +448,30 @@ export function CallScreen({
       void el.play().catch(() => {});
     }
 
-    // iOS native video fullscreen events: update state & auto-resume playback on exit
+    // iOS native video fullscreen events + auto-resume if OS pauses video during getUserMedia/audio switch
     const onWebkitBegin = () => setIsFullscreen(true);
     const onWebkitEnd = () => {
       setIsFullscreen(false);
       void el.play().catch(() => {});
     };
+    const onUnexpectedPause = () => {
+      if (document.visibilityState === 'visible' && el.srcObject) {
+        window.setTimeout(() => {
+          if (el.paused && el.srcObject && document.visibilityState === 'visible') {
+            void el.play().catch(() => {});
+          }
+        }, 120);
+      }
+    };
     el.addEventListener('webkitbeginfullscreen', onWebkitBegin);
     el.addEventListener('webkitendfullscreen', onWebkitEnd);
+    el.addEventListener('pause', onUnexpectedPause);
+    el.addEventListener('stalled', onUnexpectedPause);
     return () => {
       el.removeEventListener('webkitbeginfullscreen', onWebkitBegin);
       el.removeEventListener('webkitendfullscreen', onWebkitEnd);
+      el.removeEventListener('pause', onUnexpectedPause);
+      el.removeEventListener('stalled', onUnexpectedPause);
     };
   }, [mainStream]);
 
@@ -436,6 +482,21 @@ export function CallScreen({
     if (pipStream) {
       void el.play().catch(() => {});
     }
+    const onUnexpectedPause = () => {
+      if (document.visibilityState === 'visible' && el.srcObject) {
+        window.setTimeout(() => {
+          if (el.paused && el.srcObject && document.visibilityState === 'visible') {
+            void el.play().catch(() => {});
+          }
+        }, 120);
+      }
+    };
+    el.addEventListener('pause', onUnexpectedPause);
+    el.addEventListener('stalled', onUnexpectedPause);
+    return () => {
+      el.removeEventListener('pause', onUnexpectedPause);
+      el.removeEventListener('stalled', onUnexpectedPause);
+    };
   }, [pipStream]);
 
   // Apply selected audio output (speaker) via setSinkId when NOT using Web Audio player
@@ -475,6 +536,8 @@ export function CallScreen({
       setCameraError(`${t.cameraSwitchError}${detail}`);
     } finally {
       setSwitchingDeviceId(null);
+      ensureVideosPlaying();
+      window.setTimeout(ensureVideosPlaying, 350);
     }
   };
 
@@ -485,6 +548,9 @@ export function CallScreen({
       await engineRef.current.setQualityProfile(q);
     } catch {
       // Ignore if device refuses constraints
+    } finally {
+      ensureVideosPlaying();
+      window.setTimeout(ensureVideosPlaying, 350);
     }
   };
 
@@ -495,6 +561,9 @@ export function CallScreen({
       setActiveAudioDeviceId(engineRef.current.getActiveAudioDeviceId());
     } catch {
       // Ignore
+    } finally {
+      ensureVideosPlaying();
+      window.setTimeout(ensureVideosPlaying, 350);
     }
   };
 
@@ -529,6 +598,9 @@ export function CallScreen({
         setActiveAudioDeviceId(engineRef.current.getActiveAudioDeviceId() || targetMicId);
       } catch {
         // Ignore
+      } finally {
+        ensureVideosPlaying();
+        window.setTimeout(ensureVideosPlaying, 350);
       }
     }
   };

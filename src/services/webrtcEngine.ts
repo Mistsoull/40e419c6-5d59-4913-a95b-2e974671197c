@@ -50,13 +50,17 @@ export interface WebRtcEngineListeners {
   onStats: (stats: CallStatsSnapshot | null) => void;
   onChatMessage: (message: ChatMessage) => void;
   onPeerJoined?: (peerId: string) => void;
+  onRemoteMediaSwitched?: (kind: 'video' | 'audio') => void;
 }
 
 export class WebRtcCallEngine {
   private pc: RTCPeerConnection | null = null;
+  private videoSender: RTCRtpSender | null = null;
+  private audioSender: RTCRtpSender | null = null;
   private signaling: SignalingTransport | null = null;
   private localStream: MediaStream | null = null;
   private remoteStream: MediaStream | null = null;
+  private mediaSwitchQueue: Promise<unknown> = Promise.resolve();
 
   private clientId = '';
   private remotePeerId: string | null = null;
@@ -238,7 +242,9 @@ export class WebRtcCallEngine {
 
     if (this.localStream) {
       for (const track of this.localStream.getTracks()) {
-        pc.addTrack(track, this.localStream);
+        const sender = pc.addTrack(track, this.localStream);
+        if (track.kind === 'video') this.videoSender = sender;
+        if (track.kind === 'audio') this.audioSender = sender;
       }
     }
 
@@ -357,6 +363,11 @@ export class WebRtcCallEngine {
         text: envelope.payload.text,
         sentAt: envelope.payload.sentAt,
       });
+      return;
+    }
+
+    if (envelope.payload.type === 'media-switched') {
+      this.listeners.onRemoteMediaSwitched?.(envelope.payload.kind);
       return;
     }
 
@@ -488,11 +499,41 @@ export class WebRtcCallEngine {
     }
   }
 
+  private getVideoSender(): RTCRtpSender | null {
+    if (this.videoSender) return this.videoSender;
+    if (!this.pc) return null;
+    const found =
+      this.pc.getSenders().find((s) => s.track?.kind === 'video') ||
+      this.pc.getTransceivers().find((t) => t.receiver.track?.kind === 'video')?.sender ||
+      null;
+    if (found) this.videoSender = found;
+    return found;
+  }
+
+  private getAudioSender(): RTCRtpSender | null {
+    if (this.audioSender) return this.audioSender;
+    if (!this.pc) return null;
+    const found =
+      this.pc.getSenders().find((s) => s.track?.kind === 'audio') ||
+      this.pc.getTransceivers().find((t) => t.receiver.track?.kind === 'audio')?.sender ||
+      null;
+    if (found) this.audioSender = found;
+    return found;
+  }
+
+  private enqueueMediaSwitch<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.mediaSwitchQueue.then(task, task);
+    this.mediaSwitchQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
   private async applyQualityToActiveSender(): Promise<void> {
     if (!this.pc) return;
-    const senders = this.pc.getSenders();
-    const videoSender = senders.find((s) => s.track?.kind === 'video');
-    const audioSender = senders.find((s) => s.track?.kind === 'audio');
+    const videoSender = this.getVideoSender();
+    const audioSender = this.getAudioSender();
     if (audioSender) {
       await applyAudioSenderQualityParameters(audioSender);
     }
@@ -523,162 +564,191 @@ export class WebRtcCallEngine {
   }
 
   /**
-   * Seamlessly switches camera / lens without dropping the WebRTC connection.
-   * Stops existing video track FIRST because iOS Safari, Android Chrome, and many
-   * desktop camera drivers reject opening a second camera while the first is still locked.
+   * Seamlessly switches camera / lens without dropping or freezing the WebRTC connection.
+   * 1. Detaches sender cleanly via replaceTrack(null) BEFORE stopping the old hardware track.
+   * 2. Stops old track so iOS/Android release the hardware camera lock.
+   * 3. Acquires new track, attaches via replaceTrack(newTrack), nudges keyframe & notifies peer.
    */
-  async switchCamera(deviceId: string): Promise<void> {
-    const previousDeviceId = this.activeVideoDeviceId;
-    const oldVideoTracks = this.localStream ? this.localStream.getVideoTracks() : [];
-    const audioTracks = this.localStream ? this.localStream.getAudioTracks() : [];
+  switchCamera(deviceId: string): Promise<void> {
+    return this.enqueueMediaSwitch(async () => {
+      const previousDeviceId = this.activeVideoDeviceId;
+      const oldVideoTracks = this.localStream ? this.localStream.getVideoTracks() : [];
+      const audioTracks = this.localStream ? this.localStream.getAudioTracks() : [];
+      const videoSender = this.getVideoSender();
 
-    // Release hardware camera lock before opening the new lens/device
-    for (const old of oldVideoTracks) {
-      old.stop();
-    }
-
-    const acquireForDevice = async (targetId: string): Promise<MediaStream> => {
-      const attempts: MediaTrackConstraints[] = [
-        buildVideoConstraints(this.qualityProfile, targetId),
-        buildVideoConstraints('fhd30', targetId),
-        { deviceId: { exact: targetId } },
-        { deviceId: { ideal: targetId } },
-      ];
-      let lastError: unknown;
-      for (const videoConstraint of attempts) {
-        try {
-          return await navigator.mediaDevices.getUserMedia({
-            video: videoConstraint,
-            audio: false,
-          });
-        } catch (err) {
-          lastError = err;
-        }
-      }
-      throw lastError ?? new Error('Seçilen kamera açılamadı.');
-    };
-
-    let newVideoStream: MediaStream;
-    try {
-      newVideoStream = await acquireForDevice(deviceId);
-    } catch (primaryErr) {
-      // Recover previous camera so the user is never stuck with a black screen
-      if (previousDeviceId && previousDeviceId !== deviceId) {
-        try {
-          const recovered = await acquireForDevice(previousDeviceId);
-          const recTrack = recovered.getVideoTracks()[0];
-          if (recTrack) {
-            recTrack.enabled = !this.cameraOff;
-            if (this.pc) {
-              const videoSender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
-              if (videoSender) await videoSender.replaceTrack(recTrack);
-            }
-            const restoredStream = new MediaStream([...audioTracks, recTrack]);
-            this.localStream = restoredStream;
-            this.listeners.onLocalStream(restoredStream);
-          }
-        } catch {
-          // ignore recovery error
-        }
-      }
-      throw primaryErr;
-    }
-
-    const newTrack = newVideoStream.getVideoTracks()[0];
-    if (!newTrack) return;
-
-    this.activeVideoDeviceId = newTrack.getSettings().deviceId || deviceId;
-    newTrack.enabled = !this.cameraOff;
-    if ('contentHint' in newTrack) {
-      newTrack.contentHint = VIDEO_QUALITY_PROFILES[this.qualityProfile].contentHint;
-    }
-
-    if (this.pc) {
-      const videoSender =
-        this.pc.getSenders().find((s) => s.track?.kind === 'video') ||
-        this.pc.getTransceivers().find((t) => t.receiver.track?.kind === 'video')?.sender;
+      // Detach sender first so stopping old track never leaves RTCRtpSender in an ended state
       if (videoSender) {
-        await videoSender.replaceTrack(newTrack);
-        await applySenderQualityParameters(videoSender, this.qualityProfile);
-      } else {
-        this.pc.addTrack(newTrack, new MediaStream([...audioTracks, newTrack]));
+        try {
+          await videoSender.replaceTrack(null);
+        } catch {
+          // ignore
+        }
       }
-    }
 
-    const updatedStream = new MediaStream([...audioTracks, newTrack]);
-    this.localStream = updatedStream;
-    this.listeners.onLocalStream(updatedStream);
+      // Release hardware camera lock before opening the new lens/device
+      for (const old of oldVideoTracks) {
+        old.stop();
+      }
+
+      const acquireForDevice = async (targetId: string): Promise<MediaStream> => {
+        const attempts: MediaTrackConstraints[] = [
+          buildVideoConstraints(this.qualityProfile, targetId),
+          ...(this.qualityProfile !== 'fhd30' ? [buildVideoConstraints('fhd30', targetId)] : []),
+          { deviceId: { exact: targetId } },
+          { deviceId: { ideal: targetId } },
+        ];
+        let lastError: unknown;
+        for (const videoConstraint of attempts) {
+          try {
+            return await navigator.mediaDevices.getUserMedia({
+              video: videoConstraint,
+              audio: false,
+            });
+          } catch (err) {
+            lastError = err;
+          }
+        }
+        throw lastError ?? new Error('Seçilen kamera açılamadı.');
+      };
+
+      let newVideoStream: MediaStream;
+      try {
+        newVideoStream = await acquireForDevice(deviceId);
+      } catch (primaryErr) {
+        // Recover previous camera so the user is never stuck with a black screen
+        if (previousDeviceId && previousDeviceId !== deviceId) {
+          try {
+            const recovered = await acquireForDevice(previousDeviceId);
+            const recTrack = recovered.getVideoTracks()[0];
+            if (recTrack) {
+              recTrack.enabled = !this.cameraOff;
+              if (videoSender) {
+                await videoSender.replaceTrack(recTrack);
+                await applySenderQualityParameters(videoSender, this.qualityProfile);
+              }
+              const restoredStream = new MediaStream([...audioTracks, recTrack]);
+              this.localStream = restoredStream;
+              this.listeners.onLocalStream(restoredStream);
+            }
+          } catch {
+            // ignore recovery error
+          }
+        }
+        throw primaryErr;
+      }
+
+      const newTrack = newVideoStream.getVideoTracks()[0];
+      if (!newTrack) return;
+
+      this.activeVideoDeviceId = newTrack.getSettings().deviceId || deviceId;
+      newTrack.enabled = !this.cameraOff;
+      if ('contentHint' in newTrack) {
+        newTrack.contentHint = VIDEO_QUALITY_PROFILES[this.qualityProfile].contentHint;
+      }
+
+      const updatedStream = new MediaStream([...audioTracks, newTrack]);
+      if (this.pc) {
+        if (videoSender) {
+          await videoSender.replaceTrack(newTrack);
+          await applySenderQualityParameters(videoSender, this.qualityProfile);
+        } else {
+          this.videoSender = this.pc.addTrack(newTrack, updatedStream);
+        }
+      }
+
+      this.localStream = updatedStream;
+      this.listeners.onLocalStream(updatedStream);
+
+      if (this.signaling && this.remotePeerId) {
+        void this.signaling.send({ type: 'media-switched', kind: 'video' }, this.remotePeerId);
+      }
+    });
   }
 
-  async switchMicrophone(deviceId: string, rawAudio = this.highFidelityRawAudio): Promise<void> {
-    this.highFidelityRawAudio = rawAudio;
-    const previousAudioId = this.activeAudioDeviceId;
-    const oldAudioTracks = this.localStream ? this.localStream.getAudioTracks() : [];
-    const videoTracks = this.localStream ? this.localStream.getVideoTracks() : [];
+  switchMicrophone(deviceId: string, rawAudio = this.highFidelityRawAudio): Promise<void> {
+    return this.enqueueMediaSwitch(async () => {
+      this.highFidelityRawAudio = rawAudio;
+      const previousAudioId = this.activeAudioDeviceId;
+      const oldAudioTracks = this.localStream ? this.localStream.getAudioTracks() : [];
+      const videoTracks = this.localStream ? this.localStream.getVideoTracks() : [];
+      const audioSender = this.getAudioSender();
 
-    // Stop old audio track first so Android AudioManager releases Bluetooth SCO / Speakerphone lock
-    for (const old of oldAudioTracks) {
-      old.stop();
-    }
-
-    const acquireMic = async (targetId: string): Promise<MediaStream> => {
-      try {
-        return await navigator.mediaDevices.getUserMedia({
-          video: false,
-          audio: buildAudioConstraints(targetId, rawAudio),
-        });
-      } catch {
-        return await navigator.mediaDevices.getUserMedia({
-          video: false,
-          audio: { deviceId: { ideal: targetId } },
-        });
-      }
-    };
-
-    let newAudioStream: MediaStream;
-    try {
-      newAudioStream = await acquireMic(deviceId);
-    } catch (primaryErr) {
-      if (previousAudioId && previousAudioId !== deviceId) {
+      // Detach sender cleanly BEFORE stopping old audio track
+      if (audioSender) {
         try {
-          const recovered = await acquireMic(previousAudioId);
-          const recTrack = recovered.getAudioTracks()[0];
-          if (recTrack) {
-            recTrack.enabled = !this.micMuted;
-            if (this.pc) {
-              const audioSender = this.pc.getSenders().find((s) => s.track?.kind === 'audio');
-              if (audioSender) await audioSender.replaceTrack(recTrack);
-            }
-            const restored = new MediaStream([recTrack, ...videoTracks]);
-            this.localStream = restored;
-            this.listeners.onLocalStream(restored);
-          }
+          await audioSender.replaceTrack(null);
         } catch {
-          // ignore recovery error
+          // ignore
         }
       }
-      throw primaryErr;
-    }
 
-    const newTrack = newAudioStream.getAudioTracks()[0];
-    if (!newTrack) return;
-
-    this.activeAudioDeviceId = newTrack.getSettings().deviceId || deviceId;
-    newTrack.enabled = !this.micMuted;
-
-    if (this.pc) {
-      const audioSender =
-        this.pc.getSenders().find((s) => s.track?.kind === 'audio') ||
-        this.pc.getTransceivers().find((t) => t.receiver.track?.kind === 'audio')?.sender;
-      if (audioSender) {
-        await audioSender.replaceTrack(newTrack);
-        await applyAudioSenderQualityParameters(audioSender);
+      // Stop old audio track first so Android AudioManager releases Bluetooth SCO / Speakerphone lock
+      for (const old of oldAudioTracks) {
+        old.stop();
       }
-    }
 
-    const updatedStream = new MediaStream([newTrack, ...videoTracks]);
-    this.localStream = updatedStream;
-    this.listeners.onLocalStream(updatedStream);
+      const acquireMic = async (targetId: string): Promise<MediaStream> => {
+        try {
+          return await navigator.mediaDevices.getUserMedia({
+            video: false,
+            audio: buildAudioConstraints(targetId, rawAudio),
+          });
+        } catch {
+          return await navigator.mediaDevices.getUserMedia({
+            video: false,
+            audio: { deviceId: { ideal: targetId } },
+          });
+        }
+      };
+
+      let newAudioStream: MediaStream;
+      try {
+        newAudioStream = await acquireMic(deviceId);
+      } catch (primaryErr) {
+        if (previousAudioId && previousAudioId !== deviceId) {
+          try {
+            const recovered = await acquireMic(previousAudioId);
+            const recTrack = recovered.getAudioTracks()[0];
+            if (recTrack) {
+              recTrack.enabled = !this.micMuted;
+              if (audioSender) {
+                await audioSender.replaceTrack(recTrack);
+                await applyAudioSenderQualityParameters(audioSender);
+              }
+              const restored = new MediaStream([recTrack, ...videoTracks]);
+              this.localStream = restored;
+              this.listeners.onLocalStream(restored);
+            }
+          } catch {
+            // ignore recovery error
+          }
+        }
+        throw primaryErr;
+      }
+
+      const newTrack = newAudioStream.getAudioTracks()[0];
+      if (!newTrack) return;
+
+      this.activeAudioDeviceId = newTrack.getSettings().deviceId || deviceId;
+      newTrack.enabled = !this.micMuted;
+
+      const updatedStream = new MediaStream([newTrack, ...videoTracks]);
+      if (this.pc) {
+        if (audioSender) {
+          await audioSender.replaceTrack(newTrack);
+          await applyAudioSenderQualityParameters(audioSender);
+        } else {
+          this.audioSender = this.pc.addTrack(newTrack, updatedStream);
+        }
+      }
+
+      this.localStream = updatedStream;
+      this.listeners.onLocalStream(updatedStream);
+
+      if (this.signaling && this.remotePeerId) {
+        void this.signaling.send({ type: 'media-switched', kind: 'audio' }, this.remotePeerId);
+      }
+    });
   }
 
   async setQualityProfile(profileId: VideoQualityId): Promise<void> {
@@ -821,6 +891,8 @@ export class WebRtcCallEngine {
       this.pc.close();
       this.pc = null;
     }
+    this.videoSender = null;
+    this.audioSender = null;
     this.remoteStream = null;
   }
 
